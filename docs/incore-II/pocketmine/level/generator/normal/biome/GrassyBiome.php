@@ -1,0 +1,38 @@
+<?php
+
+/*
+ * ██╗███╗   ██╗ ██████╗ ██████╗ ██████╗ ███████╗
+ * ██║████╗  ██║██╔════╝██╔═══██╗██╔══██╗██╔════╝
+ * ██║██╔██╗ ██║██║     ██║   ██║██████╔╝█████╗
+ * ██║██║╚██╗██║██║     ██║   ██║██╔══██╗██╔══╝
+ * ██║██║ ╚████║╚██████╗╚██████╔╝██║  ██║███████╗
+ * ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @Author: The_Bird, GoodCat456872
+ *
+ * @Links:
+ *  > https://github.com/QwQ12222/InCore-II#incore-ii
+ *  > https://gitcode.com/bad-cat-factory/InCore-II-InCore/tree/InCore-II
+*/
+
+namespace pocketmine\level\generator\normal\biome;
+
+use pocketmine\block\Block;
+
+abstract class GrassyBiome extends NormalBiome{
+
+	public function __construct(){
+		$this->setGroundCover([
+			Block::get(Block::GRASS, 0),
+			Block::get(Block::DIRT, 0),
+			Block::get(Block::DIRT, 0),
+			Block::get(Block::DIRT, 0),
+			Block::get(Block::DIRT, 0),
+		]);
+	}
+}
