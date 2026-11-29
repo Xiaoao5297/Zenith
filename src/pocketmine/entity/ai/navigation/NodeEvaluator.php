@@ -3,6 +3,7 @@
 namespace pocketmine\entity\ai\navigation;
 
 use pocketmine\level\Level;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
 
 class NodeEvaluator{
@@ -10,70 +11,56 @@ class NodeEvaluator{
 	/** @var Level */
 	private $level;
 
-	/** @var array<int, int> 缓存已查询的方块 ID */
-	private $blockCache = [];
-
 	public function __construct(Level $level){
 		$this->level = $level;
 	}
 
-	/**
-	 * 判断坐标是否可站立（脚下有方块，身体空间为空）
-	 */
-	public function isWalkable(int $x, int $y, int $z, float $entityHeight) : bool{
-		// 脚下必须是固体方块
-		if(!$this->isSolid($x, $y - 1, $z)){
+	/** 整数路点代表其下方一格内的实际承托面（包含下半砖）。 */
+	public function isWalkable(int $x, int $y, int $z, float $height, float $width = 0.6) : bool{
+		return $this->findGroundY($x + 0.5, $y, $z + 0.5, $height, $width, 0.0, 0.999) !== null;
+	}
+
+	public function findGroundY(float $x, float $y, float $z, float $height, float $width, float $maxRise, float $maxDrop) : ?float{
+		$bx = (int) floor($x);
+		$bz = (int) floor($z);
+		$minY = $y - $maxDrop;
+		$maxY = $y + $maxRise;
+		for($by = min(127, (int) ceil($maxY) - 1); $by >= max(0, (int) floor($minY) - 1); --$by){
+			$block = $this->level->getBlock(new Vector3($bx, $by, $bz));
+			$box = $block->canPassThrough() ? null : $block->getBoundingBox();
+			if($box === null or $box->maxY > $by + 1 or $box->maxY < $minY or $box->maxY > $maxY
+				or $x < $box->minX or $x > $box->maxX or $z < $box->minZ or $z > $box->maxZ){
+				continue;
+			}
+			return !$this->isDangerous($block->getId()) && $this->isBodyClear($x, $box->maxY, $z, $height, $width) ? $box->maxY : null;
+		}
+		return null;
+	}
+
+	public function isBodyClear(float $x, float $y, float $z, float $height, float $width, bool $avoidHazards = true) : bool{
+		$half = $width / 2;
+		$body = new AxisAlignedBB($x - $half, $y, $z - $half, $x + $half, $y + $height, $z + $half);
+		if($y < 0 or $body->maxY > 128){
 			return false;
 		}
-
-		// 身体位置必须是空气
-		if($this->isSolid($x, $y, $z)){
-			return false;
-		}
-
-		// 不能走进岩浆、火、仙人掌等危险方块
-		if($this->isDangerous($x, $y, $z) or $this->isDangerous($x, $y - 1, $z)){
-			return false;
-		}
-
-		// 身体占用的层数按高度计算；1.8 格高的生物只需要 y 和 y+1 两格，
-		// y+2 是头顶上方，即使有天花板也不影响通过 2 格高的隧道。
-		$bodyLayers = max(1, (int) ceil($entityHeight));
-		for($i = 1; $i < $bodyLayers; ++$i){
-			if($this->isSolid($x, $y + $i, $z)){
-				return false;
+		for($bx = (int) floor($body->minX); $bx < $body->maxX; ++$bx){
+			for($bz = (int) floor($body->minZ); $bz < $body->maxZ; ++$bz){
+				// 栅栏或墙的碰撞箱能伸到其所在方块上方。
+				for($by = max(0, (int) floor($y) - 1); $by < $body->maxY; ++$by){
+					$block = $this->level->getBlock(new Vector3($bx, $by, $bz));
+					if($avoidHazards and $by + 1 > $y and $this->isDangerous($block->getId())){
+						return false;
+					}
+					if(!$block->canPassThrough() and $block->collidesWithBB($body)){
+						return false;
+					}
+				}
 			}
 		}
-
 		return true;
 	}
 
-	/**
-	 * 判断坐标处方块是否为固体
-	 */
-	public function isSolid(int $x, int $y, int $z) : bool{
-		$key = ($x & 0xFFFFF) | (($y & 0xFF) << 20) | (($z & 0xFFFFF) << 28);
-		if(isset($this->blockCache[$key])){
-			return $this->blockCache[$key] === 1;
-		}
-
-		$block = $this->level->getBlock(new Vector3($x, $y, $z));
-		$solid = $block->isSolid();
-		$this->blockCache[$key] = $solid ? 1 : 0;
-
-		// 限制缓存大小
-		if(count($this->blockCache) > 4096){
-			$this->blockCache = [];
-		}
-
-		return $solid;
-	}
-
-	/**
-	 * 危险方块：岩浆、火、仙人掌
-	 */
-	public function isDangerous(int $x, int $y, int $z) : bool{
-		$id = $this->getBlockId($x, $y, $z);
+	private function isDangerous(int $id) : bool{
 		return $id === 10 or $id === 11 or $id === 51 or $id === 81;
 	}
 
@@ -90,9 +77,5 @@ class NodeEvaluator{
 
 	public function getBlockId(int $x, int $y, int $z) : int{
 		return $this->level->getBlock(new Vector3($x, $y, $z))->getId();
-	}
-
-	public function clearCache() : void{
-		$this->blockCache = [];
 	}
 }

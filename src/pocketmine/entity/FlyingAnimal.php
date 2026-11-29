@@ -45,14 +45,19 @@ abstract class FlyingAnimal extends Mob{
                     $this->flyDirection = null;
                 }
 
-                // 当有活跃 Behavior 时，由 Behavior 控制 motion
-                if(!$this->isMovementControlled()){
-                    if($this->flyDirection instanceof Vector3){
-                        $this->setMotion($this->flyDirection->multiply($this->flySpeed));
-                    }else{
+                if(!$this->isMovementControlled() and !$this->isKnockedBack()){
+                    if($this->flyDirection === null){
                         $this->flyDirection = $this->generateRandomDirection();
                         $this->flySpeed = mt_rand(50, 100) / 500;
-                        $this->setMotion($this->flyDirection);
+                    }
+                    $this->setMotion($this->flyDirection->multiply($this->flySpeed));
+
+                    $horizontal = hypot($this->motionX, $this->motionZ);
+                    if($horizontal > 0.00001){
+                        $this->yaw = rad2deg(-atan2($this->motionX, $this->motionZ));
+                    }
+                    if($horizontal > 0.00001 or abs($this->motionY) > 0.00001){
+                        $this->pitch = rad2deg(-atan2($this->motionY, $horizontal));
                     }
                 }
 
@@ -60,7 +65,6 @@ abstract class FlyingAnimal extends Mob{
             }
         }
 
-        // Mob::onUpdate → Creature::onUpdate (物理移动 + EntityBaseTick) → Behavior tick
         $hasUpdate = parent::onUpdate($currentTick);
         $this->timings->stopTiming();
 
@@ -71,13 +75,21 @@ abstract class FlyingAnimal extends Mob{
             }
         }
 
-        // 根据 motion 计算朝向
-        $f = sqrt(($this->motionX ** 2) + ($this->motionZ ** 2));
-        $this->yaw = (-atan2($this->motionX, $this->motionZ) * 180 / M_PI);
-        $this->pitch = (-atan2($f, $this->motionY) * 180 / M_PI);
-
-        return !$this->onGround or abs($this->motionX) > 0.00001 or abs($this->motionY) > 0.00001 or abs($this->motionZ) > 0.00001;
+        return $hasUpdate;
     }
+
+	public function flyToward(Vector3 $target, float $speed) : void{
+		if($this->isKnockedBack()){
+			return;
+		}
+		$targetY = max(0.0, min($target->y, $this->highestY, 128 - $this->height));
+		$delta = new Vector3($target->x - $this->x, $targetY - $this->y, $target->z - $this->z);
+		$distance = $delta->length();
+		$motion = $distance > 0.00001 ? $delta->multiply(min(1.0, $speed / $distance)) : new Vector3();
+		$this->motionX = $motion->x;
+		$this->motionY = $motion->y;
+		$this->motionZ = $motion->z;
+	}
 
     private function generateRandomDirection(){
         return new Vector3(mt_rand(-1000, 1000) / 1000, mt_rand(-500, 500) / 1000, mt_rand(-1000, 1000) / 1000);

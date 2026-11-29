@@ -4,9 +4,9 @@ namespace pocketmine\entity;
 
 use pocketmine\network\protocol\AddEntityPacket;
 use pocketmine\Player;
-use pocketmine\entity\ai\behavior\{StrollBehavior, RandomLookAroundBehavior, ShootPlayerBehavior};
+use pocketmine\entity\ai\behavior\{RandomLookAroundBehavior, ShootPlayerBehavior};
 
-class Blaze extends Monster{
+class Blaze extends FlyingAnimal{
 	const NETWORK_ID = 43;
 
 	public $width = 0.3;
@@ -25,7 +25,6 @@ class Blaze extends Monster{
 		$this->setMaxHealth(20);
 
 		$this->addBehavior(new ShootPlayerBehavior($this, 94));
-		$this->addBehavior(new StrollBehavior($this));
 		$this->addBehavior(new RandomLookAroundBehavior($this));
 
 		parent::initEntity();

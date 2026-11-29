@@ -4,6 +4,7 @@ namespace pocketmine\entity\ai\behavior;
 
 use pocketmine\entity\Arrow;
 use pocketmine\entity\Fireball;
+use pocketmine\entity\FlyingAnimal;
 use pocketmine\entity\Mob;
 use pocketmine\entity\Projectile;
 use pocketmine\entity\SmallFireball;
@@ -93,7 +94,7 @@ class ShootPlayerBehavior extends Behavior{
 	}
 
 	private function isValidTarget($target) : bool{
-		if(!$target instanceof Player or !$target->isAlive() or !$target->isConnected() or !$target->isSurvival()){
+		if(!$target instanceof Player or !$target->isAlive() or !$target->isConnected() or !$target->isSurvival() or $target->getLevel() !== $this->entity->getLevel()){
 			return false;
 		}
 		return $this->entity->distance($target) <= $this->lookDistance + 4;
@@ -112,7 +113,11 @@ class ShootPlayerBehavior extends Behavior{
 		}
 
 		$distance = $this->entity->distance($this->player);
-		$this->lookAt($this->player, false);
+		$flying = $this->entity instanceof FlyingAnimal;
+		if($flying and !$this->entity->isKnockedBack()){
+			$this->entity->yaw = $this->turnToward($this->entity->yaw, rad2deg(-atan2($this->player->x - $this->entity->x, $this->player->z - $this->entity->z)), 30.0);
+		}
+		$this->lookAt($this->player, $flying);
 
 		if($this->canSeeCooldown > 0){
 			--$this->canSeeCooldown;
@@ -128,7 +133,9 @@ class ShootPlayerBehavior extends Behavior{
 		}
 
 		// 太近就后退，太远就靠近，射程内停下
-		if($distance < 4.0 and $distance >= 1.5){
+		if($flying){
+			$this->updateFlight($this->player);
+		}elseif($distance < 4.0 and $distance >= 1.5){
 			$retreat = $this->entity->add(
 				($this->entity->x - $this->player->x) * 2,
 				0,
@@ -154,11 +161,38 @@ class ShootPlayerBehavior extends Behavior{
 		$this->swimming();
 	}
 
+	private function updateFlight(Player $target) : void{
+		$entity = $this->entity;
+		$dx = $target->x - $entity->x;
+		$dz = $target->z - $entity->z;
+		$horizontal = hypot($dx, $dz);
+		$goal = new Vector3($entity->x, $entity->y, $entity->z);
+		if($this->canSeeTarget or $this->lostTicks < 20){
+			if($horizontal < 4.0){
+				$goal->x -= $horizontal > 0.01 ? 2 * $dx / $horizontal : 2;
+				$goal->z -= $horizontal > 0.01 ? 2 * $dz / $horizontal : 0;
+			}elseif($horizontal > 6.0 or !$this->canSeeTarget){
+				$goal->x = $target->x;
+				$goal->z = $target->z;
+			}
+			// 保持在目标上方；改高度不依赖地面的可达性。
+			$goal->y = $target->y + 3.0;
+		}
+		$entity->flyToward($goal, $this->speed * 0.6);
+	}
+
 	private function shoot(Player $target) : void{
 		$entity = $this->entity;
-		$pitch = $this->bowAimPitch($target, 0.04);
-		// 用头部朝向瞄准：身体朝向由寻路决定，头才是对着玩家的那个
-		$yaw = $entity->headYaw === null ? $entity->yaw : $entity->headYaw;
+		if($entity instanceof FlyingAnimal){
+			$dx = $target->x - $entity->x;
+			$dz = $target->z - $entity->z;
+			$dy = $target->y + $target->getEyeHeight() - $entity->y - $entity->getEyeHeight();
+			$yaw = rad2deg(-atan2($dx, $dz));
+			$pitch = rad2deg(-atan2($dy, hypot($dx, $dz)));
+		}else{
+			$pitch = $this->bowAimPitch($target, 0.04);
+			$yaw = $entity->headYaw === null ? $entity->yaw : $entity->headYaw;
+		}
 
 		$tags = [
 			"Pos" => new ListTag("Pos", [
@@ -208,6 +242,8 @@ class ShootPlayerBehavior extends Behavior{
 		$this->shootCooldown = 0;
 		$this->searchCooldown = 0;
 		$this->lostTicks = 0;
-		$this->entity->getNavigator()->clearPath();
+		if(!$this->entity instanceof FlyingAnimal){
+			$this->entity->getNavigator()->clearPath();
+		}
 	}
 }

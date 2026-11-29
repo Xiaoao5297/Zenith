@@ -57,12 +57,19 @@ class AStarTestLevel extends Level{
 	/** @var callable|null (x, y, z) => bool */
 	public $solidFn;
 
-	public function __construct($groundFn, $solidFn = null){
+	/** @var array<string, array> 方块 ID 和 metadata */
+	private $blocks;
+
+	public function __construct($groundFn, $solidFn = null, array $blocks = []){
 		$this->groundFn = $groundFn;
 		$this->solidFn = $solidFn;
+		$this->blocks = $blocks;
 	}
 
 	public function getBlockIdAt(int $x, int $y, int $z) : int{
+		if(isset($this->blocks["$x:$y:$z"])){
+			return $this->blocks["$x:$y:$z"][0];
+		}
 		if($this->solidFn !== null and ($this->solidFn)($x, $y, $z)){
 			return 1;
 		}
@@ -70,14 +77,17 @@ class AStarTestLevel extends Level{
 	}
 
 	public function getBlockDataAt(int $x, int $y, int $z) : int{
-		return 0;
+		return $this->blocks["$x:$y:$z"][1] ?? 0;
 	}
 
 	public function getBlock(Vector3 $pos, $cached = true){
+		$x = (int) floor($pos->x);
+		$y = (int) floor($pos->y);
+		$z = (int) floor($pos->z);
 		return Block::get(
-			$this->getBlockIdAt((int) floor($pos->x), (int) floor($pos->y), (int) floor($pos->z)),
-			0,
-			new Position($pos->x, $pos->y, $pos->z, $this)
+			$this->getBlockIdAt($x, $y, $z),
+			$this->getBlockDataAt($x, $y, $z),
+			new Position($x, $y, $z, $this)
 		);
 	}
 
@@ -139,11 +149,11 @@ class AStarNavigationTest{
 		$method->invoke($nav, $from);
 	}
 
-	private static function findPath(PathNavigate $nav, Vector3 $from, Vector3 $to) : ?Path{
+	private static function findPath(PathNavigate $nav, Vector3 $from, Vector3 $to, float $width = 0.6) : ?Path{
 		$method = (new \ReflectionClass(PathNavigate::class))->getMethod("findPath");
 		$method->setAccessible(true);
 		/** @var Path|null $path */
-		$path = $method->invoke($nav, $from, $to, 1.8);
+		$path = $method->invoke($nav, $from, $to, 1.8, $width);
 		return $path;
 	}
 
@@ -277,6 +287,7 @@ class AStarNavigationTest{
 		// ===== 5. 每 tick 从当前位置拉直视线（原版 PathNavigate.func_75508_h） =====
 		$stubEntity = new \stdClass();
 		$stubEntity->height = 1.8;
+		$stubEntity->width = 0.6;
 		$nav = self::newNavigator($flat);
 		self::setPrivate($nav, "entity", $stubEntity);
 		$shortPath = new Path([
@@ -330,6 +341,39 @@ class AStarNavigationTest{
 		$source = file_get_contents(dirname(__DIR__) . "/src/pocketmine/entity/ai/navigation/PathNavigate.php");
 		$out[] = ["navigator_has_no_own_jump", $source !== false and strpos($source, "0.42") === false,
 			"PathNavigate.php 不应包含 0.42 跳跃常量"];
+
+		$shapes = new AStarTestLevel(function() : int{
+			return 64;
+		}, null, [
+			"0:64:0" => [Block::FENCE],
+			"2:64:0" => [Block::COBBLESTONE_WALL],
+			"4:64:0" => [Block::GLASS_PANE],
+			"6:64:0" => [Block::FENCE_GATE, 4],
+			"8:64:0" => [Block::FENCE_GATE, 0],
+			"-2:64:-1" => [Block::SLAB, 0]
+		]);
+		$evaluator = new NodeEvaluator($shapes);
+		$out[] = ["fence_is_not_a_step", !$evaluator->isWalkable(0, 65, 0, 1.8), "脚下的 1.5 格高栅栏不能当作普通台阶"];
+		$out[] = ["wall_and_pane_block_paths", !$evaluator->isWalkable(2, 64, 0, 1.8) && !$evaluator->isWalkable(4, 64, 0, 1.8),
+			"石墙和玻璃板虽非实心方块，仍应阻挡寻路"];
+		$out[] = ["only_open_gate_is_walkable", $evaluator->isWalkable(6, 64, 0, 1.8) && !$evaluator->isWalkable(8, 64, 0, 1.8),
+			"开启的栅栏门可通过，关闭的不可通过"];
+
+		$path = self::findPath(self::newNavigator($shapes), new Vector3(-4.5, 64, -0.5), new Vector3(-1.5, 64.5, -0.5));
+		$end = $path !== null ? $path->getEndPoint() : null;
+		$out[] = ["negative_slab_waypoint_keeps_real_height", $end !== null && self::near($end->x, -1.5) && self::near($end->z, -0.5) && self::near($end->y, 64.5),
+			"负坐标不应向零截断，半砖路点应保留半格高度"];
+
+		$corridor = new AStarTestLevel(function() : int{
+			return 64;
+		}, function(int $x, int $y, int $z) : bool{
+			return $x === 2 && $z !== 0 && $y >= 64 && $y <= 66;
+		});
+		$nav = self::newNavigator($corridor);
+		$from = new Vector3(0.5, 64, 0.5);
+		$to = new Vector3(4.5, 64, 0.5);
+		$out[] = ["narrow_door_rejects_wide_entity", self::findPath($nav, $from, $to) !== null && self::findPath($nav, $from, $to, 1.4) === null,
+			"一格门洞允许普通生物通过，但不能让铁傀儡穿过去"];
 
 		return $out;
 	}

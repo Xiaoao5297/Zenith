@@ -129,7 +129,7 @@ class Explosion{
 		return true;
 	}
 
-	public function explodeB(){
+	public function explodeB(bool $breakBlocks = true){
 		$send = [];
 		$updateBlocks = [];
 
@@ -144,6 +144,9 @@ class Explosion{
 				$yield = $ev->getYield();
 				$this->affectedBlocks = $ev->getBlockList();
 			}
+		}
+		if(!$breakBlocks){
+			$this->affectedBlocks = [];
 		}
 
 		$explosionSize = $this->size * 2;

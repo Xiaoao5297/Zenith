@@ -58,7 +58,7 @@ class FleeSunGoal extends Behavior{
 	}
 
 	public function getPriority() : int{
-		return 2;
+		return 3;
 	}
 
 	public function getControlFlags() : int{
@@ -75,16 +75,19 @@ class FleeSunGoal extends Behavior{
 			return false;
 		}
 
-		return $this->isInSun();
+		if(!$this->isInSun()){
+			return false;
+		}
+		$this->target = $this->pickShadeTarget();
+		if($this->target === null){
+			$this->cooldown = 40;
+			return false;
+		}
+		return true;
 	}
 
 	public function onStart() : void{
 		$this->timeLeft = $this->timeout;
-		$this->cooldown = 0;
-		$this->target = $this->pickShadeTarget();
-		if($this->target === null){
-			$this->cooldown = 40;
-		}
 	}
 
 	public function onTick(){
@@ -118,6 +121,7 @@ class FleeSunGoal extends Behavior{
 
 	public function onEnd(){
 		$this->target = null;
+		$this->cooldown = 40;
 		$this->timeLeft = $this->timeout;
 		$this->entity->getNavigator()->clearPath();
 	}

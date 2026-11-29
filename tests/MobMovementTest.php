@@ -82,6 +82,55 @@ class MobMovementTest{
 		$entitySrc = file_get_contents(dirname(__DIR__) . "/src/pocketmine/entity/Entity.php");
 		$out[] = ["broadcast_uses_head_yaw", strpos($entitySrc, "\$this->z, \$this->yaw, \$this->pitch, \$this->headYaw);") !== false, "addEntityMovement 第 8 个参数应为 headYaw"];
 
+		$target = new MobMovementTestPlayer();
+		$target->x = 5;
+		$target->z = 0;
+		$target->eyeHeight = 1.62;
+		foreach([new MobMovementTestGhast(), new MobMovementTestBlaze()] as $mob){
+			$mob->x = $mob->z = $mob->yaw = $mob->pitch = 0;
+			$mob->y = 64;
+			$mob->eyeHeight = $mob->height / 2;
+			$goal = new MobMovementTestShootGoal($mob, 85);
+			$goal->player = $target;
+			$goal->shootCooldown = 3;
+			$target->y = 68;
+			$goal->onTick();
+			$out[] = [$mob->getName() . "_flies_up", $mob->motionY > 0 && $mob->pitch < 0 && abs($mob->motionX) < 0.00001, "目标在上方，射程内原地上升并抬头"];
+			$mob->pitch = 0;
+			$target->y = 57;
+			$goal->onTick();
+			$out[] = [$mob->getName() . "_flies_down", $mob->motionY < 0 && $mob->pitch > 0 && abs($mob->motionX) < 0.00001, "目标在下方，射程内原地下降并低头"];
+		}
+
 		return $out;
 	}
+}
+
+class MobMovementTestPlayer extends \pocketmine\Player{
+	public function __construct(){}
+	public function __destruct(){}
+}
+
+class MobMovementTestGhast extends \pocketmine\entity\Ghast{
+	public function __construct(){}
+	public function __destruct(){}
+	public function getNavigator() : \pocketmine\entity\ai\navigation\PathNavigate{
+		throw new \LogicException("Flying pursuit must not use ground navigation");
+	}
+}
+
+class MobMovementTestBlaze extends \pocketmine\entity\Blaze{
+	public function __construct(){}
+	public function __destruct(){}
+	public function getNavigator() : \pocketmine\entity\ai\navigation\PathNavigate{
+		throw new \LogicException("Flying pursuit must not use ground navigation");
+	}
+}
+
+class MobMovementTestShootGoal extends \pocketmine\entity\ai\behavior\ShootPlayerBehavior{
+	protected function canSee(\pocketmine\entity\Entity $target) : bool{
+		return true;
+	}
+
+	public function swimming() : void{}
 }

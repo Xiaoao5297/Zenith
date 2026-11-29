@@ -30,6 +30,9 @@ class AttackEnemyBehavior extends Behavior{
 
 	/** @var bool */
 	public $attackPlayer = false;
+	private $retaliationOnly;
+	/** @var EntityDamageByEntityEvent|null */
+	private $handledRetaliation;
 
 	/** @var int 目标搜索节流，避免每 tick 全量扫描 */
 	private $searchCooldown = 0;
@@ -43,11 +46,12 @@ class AttackEnemyBehavior extends Behavior{
 	/** @var int 丢失视线后的宽限 tick */
 	private $lostTicks = 0;
 
-	public function __construct(Mob $entity, array $NetWorkID, bool $attackPlayer = false, float $speed = 0.65, float $speedMultiplier = 0.50){
+	public function __construct(Mob $entity, array $NetWorkID, bool $attackPlayer = false, float $speed = 0.65, float $speedMultiplier = 0.50, bool $retaliationOnly = false){
 		parent::__construct($entity);
 		$this->speed = $speed * $speedMultiplier;
 		$this->NetworkID = $NetWorkID;
 		$this->attackPlayer = $attackPlayer;
+		$this->retaliationOnly = $retaliationOnly;
 	}
 
 	public function getPriority() : int{
@@ -70,9 +74,12 @@ class AttackEnemyBehavior extends Behavior{
 
 		// 反击（Java EntityAIHurtByTarget）：优先锁定最近伤害的来源，跳过搜索冷却。
 		$cause = $this->entity->getLastDamageCause();
-		if($cause instanceof EntityDamageByEntityEvent){
+		if($cause instanceof EntityDamageByEntityEvent and (!$this->retaliationOnly or $cause !== $this->handledRetaliation)){
+			if($this->retaliationOnly){
+				$this->handledRetaliation = $cause;
+			}
 			$damager = $cause->getDamager();
-			if($damager instanceof Entity){
+			if($damager instanceof Entity and $damager->getLevel() === $this->entity->getLevel()){
 				$isPlayer = $damager instanceof Player;
 				$survival = !$isPlayer || $damager->isSurvival();
 				$connected = !$isPlayer || $damager->isConnected();
@@ -96,6 +103,9 @@ class AttackEnemyBehavior extends Behavior{
 			}
 		}
 
+		if($this->retaliationOnly){
+			return false;
+		}
 		if($this->searchCooldown > 0){
 			--$this->searchCooldown;
 			return false;
@@ -157,7 +167,7 @@ class AttackEnemyBehavior extends Behavior{
 	}
 
 	private function isValidTarget($target) : bool{
-		if($target === null or !$target->isAlive()){
+		if($target === null or !$target->isAlive() or $target->getLevel() !== $this->entity->getLevel()){
 			return false;
 		}
 		if($target instanceof Player and (!$target->isConnected() or !$target->isSurvival())){

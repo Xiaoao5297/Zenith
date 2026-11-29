@@ -87,9 +87,12 @@ class Creeper extends Monster{
 				$this->setDataProperty(self::DATA_CREPPER_SWELL_2, self::DATA_TYPE_BYTE, $num);
 			}else{
 				$this->setSwelled(false);
-                $e = new Explosion(new Position($this->getX() , $this->getY() , $this->getZ() , $this->getLevel()) , 5);
-                if ($this->getLevel()->getServer()->aiConfig["creeperexplode"] and !$this->getLevel()->getServer()->isWorldCreeperBlockDamageDisabled($this->getLevel())) $e->explode();
-                else $e->explodeB();
+				$e = new Explosion(new Position($this->x, $this->y, $this->z, $this->level), 5, $this);
+				$server = $this->level->getServer();
+				$exploded = $server->aiConfig["creeperexplode"] && !$server->isWorldCreeperBlockDamageDisabled($this->level) ? $e->explode() : $e->explodeB(false);
+				if(!$exploded){
+					return $hasUpdate;
+				}
 				//BUG-016: Level::removeEntity 现在只做索引注销, 不再 kill.
 				//爆炸销毁自身需显式 kill() + close().
 				$this->kill();

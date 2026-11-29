@@ -26,7 +26,7 @@ class Spider extends Monster{
 	public function initEntity(){
 		$this->setMaxHealth(16);
 		
-		$this->addBehavior(new AttackEnemyBehavior($this, [20], true));
+		$this->addBehavior(new AttackEnemyBehavior($this, [IronGolem::NETWORK_ID, SnowGolem::NETWORK_ID], true));
 		$this->addBehavior(new StrollBehavior($this));
 		$this->addBehavior(new RandomLookAroundBehavior($this));
 		
