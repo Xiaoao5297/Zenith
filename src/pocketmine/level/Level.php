@@ -1029,6 +1029,40 @@ class Level implements ChunkManager, Metadatable{
 		Server::broadcastPacket($target, $pk);
 	}
 
+	/**
+	 * 反矿透：方块被移除后，向六个新暴露的邻居发送真实方块更新。
+	 * 客户端收到的 chunk 是混淆后的；只更新被挖掉的方块，会让相邻假矿一直留到
+	 * 该格自身发生更新（例如玩家点击它）。
+	 */
+	private function sendAntiXrayNeighborUpdates(Vector3 $pos){
+		if($this->getAntiXrayOptions() === false){
+			return;
+		}
+
+		$blocks = [];
+		$targets = [];
+		foreach([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as $offset){
+			$y = $pos->y + $offset[1];
+			if($y < 0 or $y >= 128){
+				continue;
+			}
+			$neighbor = $this->getBlock(new Vector3($pos->x + $offset[0], $y, $pos->z + $offset[2]));
+			if($neighbor === null){
+				continue;
+			}
+			$blocks[] = $neighbor;
+			foreach($this->getChunkPlayers($neighbor->x >> 4, $neighbor->z >> 4) as $loaderId => $player){
+				$targets[$loaderId] = $player;
+			}
+		}
+
+		if(count($blocks) === 0 or count($targets) === 0){
+			return;
+		}
+
+		$this->sendBlocks(array_values($targets), $blocks, UpdateBlockPacket::FLAG_ALL_PRIORITY);
+	}
+
 	public function clearCache($full = false){
 		if($full){
 			$this->chunkCache = [];
@@ -2008,6 +2042,12 @@ class Level implements ChunkManager, Metadatable{
 			if($direct === true){
 				$this->sendBlocks($this->getChunkPlayers($pos->x >> 4, $pos->z >> 4), [$block], UpdateBlockPacket::FLAG_ALL_PRIORITY);
 				unset($this->chunkCache[$index]);
+
+				// 反矿透：客户端收到的是混淆后的区块。方块被移除后，六个面会新暴露，
+				// 如果不主动发送真实方块，客户端会把新暴露的假矿一直保留到该格自身更新。
+				if($block->getId() === Block::AIR){
+					$this->sendAntiXrayNeighborUpdates($pos);
+				}
 			}else{
 				if(!isset($this->changedBlocks[$index])){
 					$this->changedBlocks[$index] = [];
