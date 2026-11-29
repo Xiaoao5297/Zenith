@@ -5,6 +5,7 @@ namespace pocketmine\entity;
 use pocketmine\entity\ai\behavior\Behavior;
 use pocketmine\entity\ai\behavior\FloatGoal;
 use pocketmine\entity\ai\control\MoveControl;
+use pocketmine\entity\ai\navigation\NodeEvaluator;
 use pocketmine\entity\ai\navigation\PathNavigate;
 use pocketmine\level\Level;
 use pocketmine\math\Vector3;
@@ -418,36 +419,16 @@ abstract class Mob extends Creature{
 		// 把移动削成贴墙/沿墙滑行；否则生物会停在离墙半格处，然后每 10 tick
 		// 重算一次路径，看起来像原地回弹、走不到位。
 		$probe = $speed + 0.5;
-		$dx = (int) floor($this->x + $direction->x * $probe);
-		$dy = (int) floor($this->y);
-		$dz = (int) floor($this->z + $direction->z * $probe);
-
-		$groundY = self::pickGroundY($level, $dx, $dy, $dz);
+		$x = $this->x + $direction->x * $probe;
+		$z = $this->z + $direction->z * $probe;
+		$evaluator = new NodeEvaluator($level);
+		$groundY = $evaluator->findGroundY($x, $this->y, $z, $this->height, $this->width, max(1.2, $this->stepHeight), 1.1);
 		$blocked = false;
 		if($groundY === null){
-			// null 有两种情况：前方是实心墙，或前方悬空（落差超过 3 格）。
-			// 墙 -> 继续推，交给碰撞滑行并记 blocked；悬空 -> 直接拒绝前进。
-			if(!$level->getBlock(new Vector3($dx, $dy, $dz))->isSolid()){
+			$blocked = !$evaluator->isBodyClear($x, $this->y, $z, $this->height, $this->width, false);
+			if(!$blocked and (!$this->isInsideOfWater() or !$evaluator->isBodyClear($x, $this->y, $z, $this->height, $this->width))){
+				$this->motionX = $this->motionZ = 0.0;
 				return false;
-			}
-			$blocked = true;
-			$groundY = $dy;
-		}elseif($groundY - $dy > 1){
-			// 2 格以上是墙，不是台阶；照样推一次，让碰撞去削。
-			$blocked = true;
-			$groundY = $dy;
-		}else{
-			// 检查目标位置的身体和头部空间（以目标地面为基准）
-			$bodyLayers = max(1, (int) ceil($this->height));
-			for($i = 0; $i < $bodyLayers; ++$i){
-				$block = $level->getBlock(new Vector3($dx, $groundY + $i, $dz));
-				if($block->isSolid()){
-					return false;
-				}
-				$id = $block->getId();
-				if($id === 10 or $id === 11 or $id === 51 or $id === 81){
-					return false;
-				}
 			}
 		}
 
@@ -458,10 +439,8 @@ abstract class Mob extends Creature{
 		// 只比较 (groundY - floor(y)) 会让生物每 tick 都触发一次跳跃。
 		// stepHeight 默认为 1.0，1 格台阶由 Entity::move() 的台阶逻辑自动抬升；
 		// 这里只在 stepHeight 不足时才用 0.42 兜底，避免叠加出反复跳跃。
-		if(!$blocked and self::needsStepJump($this->y, $groundY, $this->onGround, $this->isInsideOfWater(), $this->stepHeight)){
+		if($groundY !== null and self::needsStepJump($this->y, $groundY, $this->onGround, $this->isInsideOfWater(), $this->stepHeight)){
 			$this->motionY = 0.42;
-		}elseif($groundY - $this->y < -1.1 and $this->onGround){
-			$this->motionY = -0.15;
 		}
 
 		// 返回 false 让 MoveControl 累计 blockedTicks，到阈值后重算路径。
@@ -479,13 +458,13 @@ abstract class Mob extends Creature{
 	 * 会被当成 1 格台阶，导致生物边走边跳。
 	 *
 	 * @param float $feetY      实体脚底 y
-	 * @param int   $groundY    目标列可站立的地面 y
+	 * @param float $groundY    目标列可站立的地面 y
 	 * @param bool  $onGround
 	 * @param bool  $inWater
 	 * @param float $stepHeight 实体自身可跨越的高度
 	 * @return bool
 	 */
-	public static function needsStepJump(float $feetY, int $groundY, bool $onGround, bool $inWater, float $stepHeight = 1.0) : bool{
+	public static function needsStepJump(float $feetY, float $groundY, bool $onGround, bool $inWater, float $stepHeight = 1.0) : bool{
 		if(!$onGround or $inWater){
 			return false;
 		}
@@ -499,27 +478,8 @@ abstract class Mob extends Creature{
 	 * 静态地形检测：获取目标位置的地面 Y
 	 * @return int|null 可站立的地面 Y 点，null=无法通行
 	 */
-	public static function pickGroundY(Level $level, int $x, int $dy, int $z) : ?int{
-		$block = $level->getBlock(new Vector3($x, $dy, $z));
-
-		if($block->isSolid()){
-			$below = $level->getBlock(new Vector3($x, $dy - 1, $z))->isSolid();
-			if(!$below){
-				return null;
-			}
-			$above1 = $level->getBlock(new Vector3($x, $dy + 1, $z));
-			$above2 = $level->getBlock(new Vector3($x, $dy + 2, $z));
-			if(!$above1->isSolid() and !$above2->isSolid()){
-				return $dy + 1;
-			}
-			return null;
-		}
-
-		for($y = 0; $y >= -2; $y--){
-			if($level->getBlock(new Vector3($x, $dy + $y - 1, $z))->isSolid()){
-				return $dy + $y;
-			}
-		}
-		return null;
+	public static function pickGroundY(Level $level, int $x, int $dy, int $z, float $height = 1.8, float $width = 0.6) : ?int{
+		$ground = (new NodeEvaluator($level))->findGroundY($x + 0.5, $dy, $z + 0.5, $height, $width, 1.0, 2.0);
+		return $ground === null ? null : (int) ceil($ground);
 	}
 }

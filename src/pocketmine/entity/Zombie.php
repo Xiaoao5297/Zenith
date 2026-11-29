@@ -36,7 +36,7 @@ class Zombie extends Monster implements Ageable{
 			$this->setBaby(false);
 		}
 		
-		$this->addBehavior(new AttackEnemyBehavior($this, [20], true));
+		$this->addBehavior(new AttackEnemyBehavior($this, [Villager::NETWORK_ID, IronGolem::NETWORK_ID, SnowGolem::NETWORK_ID], true));
 		$this->addBehavior(new FleeSunGoal($this));
 		$this->addBehavior(new RestrictSunGoal($this));
 		$this->addBehavior(new StrollBehavior($this));

@@ -170,12 +170,12 @@ class PathNavigate{
 			return;
 		}
 
-		// 按实体宽度推进路点，而不是固定 0.8
-		$advanceDistance = max(0.6, $this->entity->width);
+		// 宽实体也不能在还没到拐角时跳过路点。
+		$advanceDistance = min(0.6, max(0.4, $this->entity->width / 2));
 		while(($waypoint = $this->path->getCurrentPoint()) !== null){
 			$horizontal = sqrt(($waypoint->x - $pos->x) ** 2 + ($waypoint->z - $pos->z) ** 2);
 			$vertical = abs($waypoint->y - $pos->y);
-			if($horizontal >= $advanceDistance or $vertical > 1.5){
+			if($horizontal >= $advanceDistance or $vertical > 0.55){
 				break;
 			}
 			$this->path->advance();
@@ -343,20 +343,20 @@ class PathNavigate{
 		$dy = $to->y - $from->y;
 		$dz = $to->z - $from->z;
 		$horizontal = sqrt($dx * $dx + $dz * $dz);
+		if(abs($dy) > 0.55){
+			return false;
+		}
 		if($horizontal < 0.001){
 			return true;
 		}
 
-		$steps = max(1, (int) ceil($horizontal / 0.5));
+		$width = $this->entity->width;
+		$steps = max(1, (int) ceil($horizontal / 0.25));
 		$height = $this->entity->height;
 
 		for($i = 1; $i <= $steps; ++$i){
 			$t = $i / $steps;
-			$x = (int) floor($from->x + $dx * $t);
-			$y = (int) floor($from->y + $dy * $t);
-			$z = (int) floor($from->z + $dz * $t);
-
-			if(!$this->evaluator->isWalkable($x, $y, $z, $height) and !$this->evaluator->isWalkable($x, $y + 1, $z, $height)){
+			if($this->evaluator->findGroundY($from->x + $dx * $t, $from->y, $from->z + $dz * $t, $height, $width, 0.51, 0.51) === null){
 				return false;
 			}
 		}
@@ -374,10 +374,8 @@ class PathNavigate{
 		}
 
 		++$this->retryCount;
-		$this->evaluator->clearCache();
-
-		$from = $this->entity->getPosition()->floor();
-		$to = $this->target->floor();
+		$from = $this->entity->getPosition();
+		$to = $this->target;
 		$entityHeight = $this->entity->height;
 
 		if($this->posKey($from) === $this->posKey($to) or $this->entity->distance($this->target) < 1.0){
@@ -385,7 +383,7 @@ class PathNavigate{
 			return;
 		}
 
-		$result = $this->findPath($from, $to, $entityHeight);
+		$result = $this->findPath($from, $to, $entityHeight, $this->entity->width);
 
 		if($result !== null and $result->getPointCount() > 0){
 			if($result->isPartial() and $this->retryCount >= 2){
@@ -452,7 +450,7 @@ class PathNavigate{
 	 * A* 搜索算法
 	 * @return Path|null
 	 */
-	private function findPath(Vector3 $from, Vector3 $to, float $entityHeight) : ?Path{
+	private function findPath(Vector3 $from, Vector3 $to, float $entityHeight, float $width) : ?Path{
 		$startKey = $this->posKey($from);
 		$goalKey = $this->posKey($to);
 
@@ -460,9 +458,13 @@ class PathNavigate{
 			return null;
 		}
 
-		if(!$this->evaluator->isWalkable((int) $to->x, (int) $to->y, (int) $to->z, $entityHeight)){
+		[$sx, $sy, $sz] = $this->keyPos($startKey);
+		[$gx, $gy, $gz] = $this->keyPos($goalKey);
+		if(!$this->evaluator->isWalkable($gx, $gy, $gz, $entityHeight, $width)){
 			return null;
 		}
+		$from = new Vector3($sx, $sy, $sz);
+		$to = new Vector3($gx, $gy, $gz);
 
 		$open = new \SplPriorityQueue();
 		$open->setExtractFlags(\SplPriorityQueue::EXTR_BOTH);
@@ -498,10 +500,10 @@ class PathNavigate{
 			}
 
 			if($currentKey === $goalKey){
-				return $this->reconstructPath($cameFrom, $currentKey, false);
+				return $this->reconstructPath($cameFrom, $currentKey, $entityHeight, $width, false);
 			}
 
-			foreach($this->getNeighbors($cx, $cy, $cz, $entityHeight) as $neighbor){
+			foreach($this->getNeighbors($cx, $cy, $cz, $entityHeight, $width) as $neighbor){
 				[$nx, $ny, $nz] = $neighbor;
 
 				if(abs($nx - (int) $from->x) > $this->horizontalRange or
@@ -530,7 +532,7 @@ class PathNavigate{
 
 		// 找不到完整路径时，返回通往“离目标最近节点”的部分路径
 		if($closestKey !== $startKey){
-			return $this->reconstructPath($cameFrom, $closestKey, true);
+			return $this->reconstructPath($cameFrom, $closestKey, $entityHeight, $width, true);
 		}
 
 		return null;
@@ -539,23 +541,26 @@ class PathNavigate{
 	/**
 	 * 获取邻居节点（4 方向 + 上下一格）
 	 */
-	private function getNeighbors(int $x, int $y, int $z, float $entityHeight) : array{
+	private function getNeighbors(int $x, int $y, int $z, float $entityHeight, float $width) : array{
 		$neighbors = [];
 		$dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+		$ground = $this->evaluator->findGroundY($x + 0.5, $y, $z + 0.5, $entityHeight, $width, 0.0, 0.999) ?? $y;
 
 		foreach($dirs as [$dx, $dz]){
 			$nx = $x + $dx;
 			$nz = $z + $dz;
 
-			if($this->evaluator->isWalkable($nx, $y, $nz, $entityHeight)){
-				$neighbors[] = [$nx, $y, $nz];
+			$next = $this->evaluator->findGroundY($nx + 0.5, $ground, $nz + 0.5, $entityHeight, $width, 1.0, 1.0);
+			if($next === null){
+				continue;
 			}
-			if($this->evaluator->isWalkable($nx, $y + 1, $nz, $entityHeight)){
-				$neighbors[] = [$nx, $y + 1, $nz];
+			$upper = max($ground, $next);
+			if(($ground < $next and !$this->evaluator->isBodyClear($x + 0.5, $upper, $z + 0.5, $entityHeight, $width))
+				or ($ground > $next and !$this->evaluator->isBodyClear($nx + 0.5, $upper, $nz + 0.5, $entityHeight, $width))
+				or !$this->evaluator->isBodyClear(($x + $nx + 1) / 2, $upper, ($z + $nz + 1) / 2, $entityHeight, $width)){
+				continue;
 			}
-			if($this->evaluator->isWalkable($nx, $y - 1, $nz, $entityHeight)){
-				$neighbors[] = [$nx, $y - 1, $nz];
-			}
+			$neighbors[] = [$nx, (int) ceil($next), $nz];
 		}
 
 		return $neighbors;
@@ -574,13 +579,14 @@ class PathNavigate{
 	/**
 	 * 从 cameFrom 重建路径
 	 */
-	private function reconstructPath(array $cameFrom, string $currentKey, bool $partial = false) : Path{
+	private function reconstructPath(array $cameFrom, string $currentKey, float $height, float $width, bool $partial) : Path{
 		$points = [];
 		$key = $currentKey;
 
 		while(isset($cameFrom[$key])){
 			[$x, $y, $z] = $this->keyPos($key);
-			array_unshift($points, new Vector3($x + 0.5, $y, $z + 0.5));
+			$ground = $this->evaluator->findGroundY($x + 0.5, $y, $z + 0.5, $height, $width, 0.0, 0.999);
+			array_unshift($points, new Vector3($x + 0.5, $ground !== null && $ground < $y ? $ground : $y, $z + 0.5));
 			$key = $cameFrom[$key];
 		}
 
@@ -590,7 +596,7 @@ class PathNavigate{
 	}
 
 	private function posKey(Vector3 $pos) : string{
-		return ((int) floor($pos->x)) . ',' . ((int) floor($pos->y)) . ',' . ((int) floor($pos->z));
+		return $this->posKeyFromInt((int) floor($pos->x), (int) ceil($pos->y - 0.00001), (int) floor($pos->z));
 	}
 
 	private function posKeyFromInt(int $x, int $y, int $z) : string{

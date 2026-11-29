@@ -16,7 +16,7 @@ class CaveSpider extends Monster{
 
 	public $width = 1;
 	public $length = 1;
-	//public $height = 1.8;//0.5 为了适配Default AI
+	public $height = 0.5;
 
 	public $dropExp = [5, 5];
 	private $hurt = 4;
@@ -28,7 +28,7 @@ class CaveSpider extends Monster{
 	public function initEntity(){
 		$this->setMaxHealth(12);
 		
-		$this->addBehavior(new AttackEnemyBehavior($this, [], true));
+		$this->addBehavior(new AttackEnemyBehavior($this, [IronGolem::NETWORK_ID, SnowGolem::NETWORK_ID], true));
 		$this->addBehavior(new StrollBehavior($this));
 		$this->addBehavior(new RandomLookAroundBehavior($this));
 		

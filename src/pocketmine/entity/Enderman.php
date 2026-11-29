@@ -7,7 +7,13 @@ use pocketmine\network\protocol\AddEntityPacket;
 use pocketmine\nbt\tag\ShortTag;
 use pocketmine\Player;
 use pocketmine\item\Item as ItemItem;
-use pocketmine\entity\ai\behavior\{StrollBehavior, RandomLookAroundBehavior, LookAtPlayerBehavior, PanicBehavior};
+use pocketmine\block\Block;
+use pocketmine\entity\ai\behavior\{AttackEnemyBehavior, StrollBehavior, RandomLookAroundBehavior, LookAtPlayerBehavior};
+use pocketmine\entity\ai\navigation\NodeEvaluator;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\level\sound\EndermanTeleportSound;
+use pocketmine\math\Vector3;
 
 class Enderman extends Monster{
 	const NETWORK_ID = 38;
@@ -23,7 +29,7 @@ class Enderman extends Monster{
 			$this->namedtag->carriedData = new ShortTag("carriedData", 0);
 			$this->namedtag->carried = new ShortTag("carried", 0);
 		}
-		$this->addBehavior(new PanicBehavior($this, 0.25, 40));
+		$this->addBehavior(new AttackEnemyBehavior($this, [], true, 0.65, 0.50, true));
 		$this->addBehavior(new StrollBehavior($this));
 		$this->addBehavior(new LookAtPlayerBehavior($this));
 		$this->addBehavior(new RandomLookAroundBehavior($this));
@@ -32,6 +38,60 @@ class Enderman extends Monster{
 	
 	public function getName() : string{
 		return "Enderman";
+	}
+
+	public function attack($damage, EntityDamageEvent $source){
+		parent::attack($damage, $source);
+		if(!$this->isBehaviorsEnabled() or $source->isCancelled() or $this->getLastDamageCause() !== $source or $this->closed or !$this->isAlive() or !($source instanceof EntityDamageByEntityEvent)){
+			return;
+		}
+		$damager = $source->getDamager();
+		if($damager instanceof Player and $damager->isAlive() and $damager->isSurvival() and $damager->isConnected() and $damager->getLevel() === $this->level){
+			$this->tryTeleportNearTarget($damager);
+		}
+	}
+
+	protected function tryTeleportNearTarget(Player $target) : bool{
+		$level = $this->getLevel();
+		if($level === null or $this->distanceSquared($target) > 256){
+			return false;
+		}
+		$evaluator = new NodeEvaluator($level);
+		$baseY = (int) floor($target->y);
+		for($i = 0; $i < 8; ++$i){
+			$angle = deg2rad(mt_rand(0, 359));
+			$radius = mt_rand(3, 8);
+			$x = (int) floor($target->x + cos($angle) * $radius);
+			$z = (int) floor($target->z + sin($angle) * $radius);
+			if(!$level->isChunkLoaded($x >> 4, $z >> 4)){
+				continue;
+			}
+			foreach([0, -1, 1, -2, 2, -3, 3] as $offset){
+				$y = $evaluator->findGroundY($x + 0.5, $baseY + $offset, $z + 0.5, $this->height, $this->width, 0.0, 0.999);
+				if($y === null){
+					continue;
+				}
+				for($layer = (int) floor($y); $layer < $y + $this->height; ++$layer){
+					$id = $evaluator->getBlockId($x, $layer, $z);
+					if($id === Block::WATER or $id === Block::STILL_WATER){
+						continue 2;
+					}
+				}
+				$pos = new Vector3($x + 0.5, $y, $z + 0.5);
+				if($this->distanceSquared($pos) > 256){
+					continue;
+				}
+				$from = $this->getPosition();
+				if(!$this->teleport($pos)){
+					return false;
+				}
+				$this->getNavigator()->clearPath();
+				$level->addSound(new EndermanTeleportSound($from));
+				$this->level->addSound(new EndermanTeleportSound($this));
+				return true;
+			}
+		}
+		return false;
 	}
 	
 	public function setTremble(bool $setting){

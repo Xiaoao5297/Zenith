@@ -28,7 +28,7 @@ class Villager extends Mob implements NPC, Ageable{
 
 	public $width = 0.6;
 	public $length = 0.6;
-	public $height = 0.8;
+	public $height = 1.8;
 	/** @var VillagerTradeOffer[]|null */
 	private $tradeOffers = null;
 

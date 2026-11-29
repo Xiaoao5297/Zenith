@@ -1681,7 +1681,8 @@ class Level implements ChunkManager, Metadatable{
 	 */
 	public function getCollisionCubes(Entity $entity, AxisAlignedBB $bb, $entities = true){
 		$minX = Math::floorFloat($bb->minX);
-		$minY = Math::floorFloat($bb->minY);
+		// 栅栏、墙等可以伸出方块顶面。
+		$minY = Math::floorFloat($bb->minY) - 1;
 		$minZ = Math::floorFloat($bb->minZ);
 		$maxX = Math::ceilFloat($bb->maxX);
 		$maxY = Math::ceilFloat($bb->maxY);

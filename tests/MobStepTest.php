@@ -59,7 +59,8 @@ class MobStepTestLevel extends \pocketmine\level\Level{
 	}
 
 	public function getBlock(\pocketmine\math\Vector3 $pos, $cached = true){
-		return \pocketmine\block\Block::get($this->getBlockIdAt((int) floor($pos->x), (int) floor($pos->y), (int) floor($pos->z)));
+		$pos = $pos->floor();
+		return \pocketmine\block\Block::get($this->getBlockIdAt($pos->x, $pos->y, $pos->z), 0, new \pocketmine\level\Position($pos->x, $pos->y, $pos->z, $this));
 	}
 
 	public function getTickRate(){

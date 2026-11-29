@@ -10,9 +10,9 @@ use pocketmine\entity\ai\behavior\{StrollBehavior, RandomLookAroundBehavior, Att
 class IronGolem extends Animal{
 	const NETWORK_ID = 20;
 
-	public $width = 0.3;
-	public $length = 0.9;
-	public $height = 2.8;
+	public $width = 1.4;
+	public $length = 1.4;
+	public $height = 2.9;
 	
 	public function initEntity(){
 		$this->setMaxHealth(100);
