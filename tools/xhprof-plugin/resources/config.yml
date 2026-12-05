@@ -1,0 +1,9 @@
+# XHProf 采样插件配置（仅用于性能诊断，正常游戏请勿启用）
+# 采样多少 tick（每个样本约等于一个服务器 tick）
+samples: 12
+# 启动后先空跑多少 tick 再开始采样（200 tick 约 10 秒）
+warmup-ticks: 200
+# 两次采样之间间隔多少 tick（100 tick 约 5 秒）
+interval-ticks: 100
+# XHProf 标志位：1=CPU, 2=MEMORY, 3=CPU+MEMORY
+flags: 3

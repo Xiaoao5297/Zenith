@@ -1,0 +1,7 @@
+name: ZenithXHProf
+main: zenith\xhprof\Main
+version: 1.0.0
+api: 2.0.0
+load: POSTWORLD
+author: Xiaoao
+description: Tick-level XHProf sampling for Zenith core profiling (development only)
