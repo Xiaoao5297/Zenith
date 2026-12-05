@@ -285,9 +285,6 @@ class BackupManager{
 			@file_put_contents($state, $now - ($elapsed % $t["interval"]));
 			$aligned[] = $name;
 		}
-		if(count($aligned) > 0){
-			$this->server->getLogger()->info("[Backup] 启动对齐：已错过的时段 [" . implode(", ", $aligned) . "] 不补跑，按原周期继续");
-		}
 	}
 
 	public function runBackup($tier, $manual = false){
