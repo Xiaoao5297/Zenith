@@ -338,6 +338,22 @@ class PathNavigate{
 		}
 	}
 
+	/**
+	 * 寻路需要预留的身体层数。
+	 *
+	 * Mob 使用自己的 getBodyLayers()（末影人 3 层，普通生物 2 层）；
+	 * 测试桩等非 Mob 实体回退到碰撞箱高度。
+	 *
+	 * @return float
+	 */
+	private function getBodyLayers() : float{
+		if($this->entity instanceof Mob){
+			return $this->entity->getBodyLayers();
+		}
+
+		return max(1, (int) ceil($this->entity->height));
+	}
+
 	private function canMoveDirectly(Vector3 $from, Vector3 $to) : bool{
 		$dx = $to->x - $from->x;
 		$dy = $to->y - $from->y;
@@ -352,7 +368,7 @@ class PathNavigate{
 
 		$width = $this->entity->width;
 		$steps = max(1, (int) ceil($horizontal / 0.25));
-		$height = $this->entity->height;
+		$height = $this->getBodyLayers();
 
 		for($i = 1; $i <= $steps; ++$i){
 			$t = $i / $steps;
@@ -376,7 +392,7 @@ class PathNavigate{
 		++$this->retryCount;
 		$from = $this->entity->getPosition();
 		$to = $this->target;
-		$entityHeight = $this->entity->height;
+		$entityHeight = $this->getBodyLayers();
 
 		if($this->posKey($from) === $this->posKey($to) or $this->entity->distance($this->target) < 1.0){
 			$this->clearPath();

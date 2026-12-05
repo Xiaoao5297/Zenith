@@ -229,12 +229,11 @@ class MobKnockbackTest{
 		self::tick($sim, 21, $wanted);
 		$out[] = ["ai_resumes_after_knockback", $sim->motionX < 0, "motionX=" . round($sim->motionX, 3) . "（击退结束时 " . round($motionAfter, 3) . "）"];
 
-		// 5) 踩上 1 格台阶后立刻停下：ySize 必须收敛，不能让 y 永远比脚底低半格。
+		// 5) 踩上 1 格台阶：应提前起跳并站上顶面，过程中 y 不能低于脚底（模型不陷地）。
 		$step = self::newMob(function($x, $z){ return $x >= 2 ? 65 : 64; });
-		$ySizeProp = new \ReflectionProperty(\pocketmine\entity\Entity::class, "ySize");
-		$ySizeProp->setAccessible(true);
 		$stepped = false;
-		for($t = 1; $t <= 12; ++$t){
+		$maxSink = 0.0;
+		for($t = 1; $t <= 24; ++$t){
 			++$step->ticksLived;
 			$step->moveInDirection(new \pocketmine\math\Vector3(1, 0, 0), 0.21);
 			$step->motionY -= 0.08;
@@ -242,12 +241,12 @@ class MobKnockbackTest{
 			$f = (1 - 0.02) * 0.6;
 			$step->motionX *= $f;
 			$step->motionZ *= $f;
-			if($ySizeProp->getValue($step) > 0.1){
+			$maxSink = max($maxSink, $step->boundingBox->minY - $step->y);
+			if($step->onGround and $step->y >= 65.0){
 				$stepped = true;
 				break;
 			}
 		}
-		$sunkRightAfterStep = $step->boundingBox->minY - $step->y;
 
 		$step->motionX = 0;
 		$step->motionZ = 0;
@@ -263,8 +262,8 @@ class MobKnockbackTest{
 		}
 		$sunkAfterIdle = $step->boundingBox->minY - $step->y;
 
-		$out[] = ["step_up_happened", $stepped, "ySize>0.1"];
-		$out[] = ["step_up_offset_is_temporary", $sunkRightAfterStep > 0.1, "停下瞬间 y 比脚底低 " . round($sunkRightAfterStep, 3)];
+		$out[] = ["step_up_happened", $stepped, "最终 y=" . round($step->y, 2)];
+		$out[] = ["step_up_never_sinks", $maxSink < 0.01, "最大下陷 " . round($maxSink, 4)];
 		$out[] = ["idle_recovers_from_step_offset", abs($sunkAfterIdle) < 0.01, "静止 8 tick 后 y 比脚底低 " . round($sunkAfterIdle, 3)];
 
 		return $out;

@@ -93,6 +93,15 @@ class Enderman extends Monster{
 		}
 		return false;
 	}
+
+	/**
+	 * 客户端末影人模型是 0.6 x 2.9，服务端碰撞箱只有 1.8。
+	 * 按 3 层（脚底 + 两格头顶空间）检测，避免它钻进 2 格高的隧道，
+	 * 否则客户端模型会直接穿过天花板。
+	 */
+	public function getBodyLayers() : int{
+		return 3;
+	}
 	
 	public function setTremble(bool $setting){
 		$this->setDataProperty(self::DATA_ENDERMAN_TREMBLE, self::DATA_TYPE_BYTE, $setting ? 1 : 0);

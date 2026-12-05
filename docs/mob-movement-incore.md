@@ -10,8 +10,10 @@
 
 `033531d`（InCore 风格地面 AI）已回退，改为恢复 A* + `MoveControl`：
 
-- `Mob::$stepHeight` 恢复为 `1.0`；1 格台阶由 `Entity::move()` 自动抬升，
-  **不再用 0.42 的跳跃**（0.42 只作为 `stepHeight` 不足时的兜底保留）。
+- `Mob::$stepHeight` 恢复为 `1.0`；1 格台阶由 `Entity::move()` 自动抬升。
+  **2026-12-05 更新**：抬升期间的 `ySize` 视觉偏移让生物看起来先陷进方块再升上去，
+  现已改为在台阶前**提前起跳**（`Mob::EARLY_STEP_JUMP = 0.5`），
+  生物 `y` 也不再应用 `ySize` 偏移；详见 `docs/nightshift/2026-12-05-early-step-jump-and-enderman-clearance.md`。
 - `PathNavigate` 重新对地面生物跑 A*（`moveTo/update/clearPath/hasPath/isDone` 不再转发地面目标）。
 - 删除 `Mob::usesGroundAi()` / `tickGroundAi()` / 地面漫游与击退计时等地面 AI 代码，
   `Creature` / `Blaze` 的对应分支一并移除。

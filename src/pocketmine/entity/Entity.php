@@ -1344,7 +1344,7 @@ abstract class Entity extends Location implements Metadatable{
         }*/
 
         $this->x = ($this->boundingBox->minX + $this->boundingBox->maxX) / 2;
-        $this->y = $this->boundingBox->minY - $this->ySize;
+        $this->y = $this->boundingBox->minY - $this->getVisualYSize();
         $this->z = ($this->boundingBox->minZ + $this->boundingBox->maxZ) / 2;
 
         $this->blocksAround = null;
@@ -1390,7 +1390,7 @@ abstract class Entity extends Location implements Metadatable{
                     if(abs($this->ySize) < 0.01){
                         $this->ySize = 0.0;
                     }
-                    $this->y = $this->boundingBox->minY - $this->ySize;
+                    $this->y = $this->boundingBox->minY - $this->getVisualYSize();
                 }
             }
             return true;
@@ -1521,7 +1521,7 @@ abstract class Entity extends Location implements Metadatable{
             }
 
             $this->x = ($this->boundingBox->minX + $this->boundingBox->maxX) / 2;
-            $this->y = $this->boundingBox->minY - $this->ySize;
+            $this->y = $this->boundingBox->minY - $this->getVisualYSize();
             $this->z = ($this->boundingBox->minZ + $this->boundingBox->maxZ) / 2;
 
             $this->blocksAround = null;
@@ -1728,7 +1728,7 @@ abstract class Entity extends Location implements Metadatable{
         }
 
         $this->boundingBox->offset(0, $offsetY, 0);
-        $this->y = $this->boundingBox->minY - $this->ySize;
+        $this->y = $this->boundingBox->minY - $this->getVisualYSize();
     }
 
     /**
@@ -2083,6 +2083,21 @@ abstract class Entity extends Location implements Metadatable{
 
     public function isOnGround(){
         return $this->onGround === true;
+    }
+
+    /**
+     * 用于计算实体 y 的“视觉高度偏移”。
+     *
+     * ySize 是旧版 PocketMine 为了让台阶抬升看起来平滑而引入的偏移：
+     * 抬升后先把 y 压低于 boundingBox 脚底，再每 tick 衰减 40%。
+     * 对玩家由客户端插值，影响很小；但生物的坐标会直接进移动包，
+     * 压低的几帧看起来就是“模型陷进台阶里”。所以生物一律不应用这个偏移，
+     * 只保留 ySize 作为“刚刚抬升过”的节流标记（避免一 tick 连爬多格）。
+     *
+     * @return float
+     */
+    protected function getVisualYSize() : float{
+        return $this->isPlayer ? $this->ySize : 0.0;
     }
 
     /**

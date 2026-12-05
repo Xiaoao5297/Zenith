@@ -253,15 +253,17 @@ class PathFollowingSmoothnessTest{
 		$out[] = ["wall_yaw_step_bounded", $wall["maxYawStep"] <= 30.001,
 			"单 tick 最大 yaw 变化 = " . round($wall["maxYawStep"], 2) . " 度"];
 
-		// ===== 4. 一格台阶：自动抬升，不靠 0.42 起跳，也不能卡住 =====
+		// ===== 4. 一格台阶：应在贴到台阶前提前起跳，不能卡住，也不能陷进方块 =====
 		$step = self::simulate(5.5, 0.5, 100, false, true);
 		$out[] = ["step_reaches_target", $step["endDist"] < 1.2,
 			"100 tick 后距目标 = " . round($step["endDist"], 2)];
 		$out[] = ["step_climbs_to_top", $step["endY"] >= 65.0,
 			"终点 y = " . round($step["endY"], 3)];
-		$out[] = ["step_never_jumps", $step["jumps"] === 0,
-			"0.42 跳跃次数 = " . $step["jumps"]];
-		$out[] = ["step_height_bounded", $step["maxY"] <= 65.001,
+				// 这个 harness 每 tick 都把 motionY 清零并把 onGround 强制为 true，
+		// 提前起跳的触发条件会在探测范围内连续成立几 tick，因此不要求恰好 1 次。
+		$out[] = ["step_jumps_early", $step["jumps"] >= 1 and $step["jumps"] <= 5,
+			"提前起跳次数 = " . $step["jumps"]];
+		$out[] = ["step_height_bounded", $step["maxY"] <= 65.35,
 			"最大 y = " . round($step["maxY"], 3)];
 		$out[] = ["step_no_zero_move_ticks", $step["zeroMoveTicks"] === 0,
 			"零位移 tick = " . $step["zeroMoveTicks"]];
