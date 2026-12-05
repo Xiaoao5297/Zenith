@@ -126,21 +126,23 @@ class JavaDecorationAlignmentTest{
 
 	private static function testUnconditionalReedLoop() : array{
 		$src = file_get_contents(dirname(__DIR__) . "/src/pocketmine/level/generator/gorigional/object/Decorator.php");
-		$hasMarker = strpos($src, "固定再尝试 10 次芦苇") !== false;
+		$hasMarker = strpos($src, "固定再生成 10 次") !== false;
 		$reedCalls = substr_count($src, "reedGen->generate");
-		$hasLoop = preg_match('/for\(\$i = 0; \$i < 10; \$i\+\+\)\{[\s\S]{0,300}reedGen->generate/', $src) === 1;
+		$tenLoops = preg_match_all('/for\(\$i = 0; \$i < 10; \$i\+\+\)\{[\s\S]{0,300}reedGen->generate/', $src);
 
 		// Java 的执行顺序：配置芦苇 -> 固定 10 次芦苇 -> 南瓜。位置关系必须成立。
 		$configuredPos = strpos($src, 'for($i = 0; $i < $this->reedsPerChunk; $i++){');
-		$loopPos = strpos($src, "固定再尝试 10 次芦苇");
+		$loopPos = strpos($src, "固定再生成 10 次");
 		$pumpkinPos = strpos($src, 'if($r->nextBoundedInt(32) === 0){');
 		$ordered = $configuredPos !== false && $loopPos !== false && $pumpkinPos !== false
 			&& $configuredPos < $loopPos && $loopPos < $pumpkinPos;
 
 		return [
 			"unconditional_reed_loop",
-			$hasMarker && $reedCalls >= 2 && $hasLoop && $ordered,
-			"marker=" . ($hasMarker ? "yes" : "no") . " reedCalls=" . $reedCalls . " loop=" . ($hasLoop ? "yes" : "no") . " ordered=" . ($ordered ? "yes" : "no")
+			// 只能有 2 处 reedGen 调用：配置数量 1 处 + 固定 10 次 1 处。
+			// 之前重复加了第二条 10 次循环，芦苇密度正好翻倍，河边甘蔗爆多。
+			$hasMarker && $reedCalls === 2 && $tenLoops === 1 && $ordered,
+			"marker=" . ($hasMarker ? "yes" : "no") . " reedCalls=" . $reedCalls . " tenLoops=" . $tenLoops . " ordered=" . ($ordered ? "yes" : "no")
 		];
 	}
 }

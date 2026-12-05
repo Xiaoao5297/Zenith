@@ -118,3 +118,20 @@ php73 tests/run-tests.php
   基岩 1..5 层、y=0 恒为基岩、石头/洞穴空气存在、同种子生成结果逐字节一致。
 
 地形观感与洞穴/峡谷/村庄需上服确认，见 `docs/manual-verification.md` 5.12。
+
+## 芦苇（甘蔗）密度修正（2026-12-05）
+
+Java 1.7.10 的 `BiomeDecorator.func_150513_a` 里，芦苇有两段：
+
+1. biome 自身的 `reedsPerChunk` 次（沙漠 50、沼泽 10、恶地 3，其余默认 0）；
+2. **无论群系如何**，固定再 10 次。
+
+每调用一次 `WorldGenReed` 内部再尝试 20 个位置。
+
+移植时 `Decorator::decorate()` 里误放了两段“固定 10 次”循环（`6dd7389` 与 `1f7f6fe`
+各加了一份），导致芦苇密度正好是 Java 的 2 倍，河边甘蔗明显过多。
+现已删除重复的一份，只保留 `reedsPerChunk` + 10 次，和 Java 一致；
+`tests/JavaDecorationAlignmentTest.php` 的 `unconditional_reed_loop` 同时收紧了断言：
+`reedGen->generate` 必须恰好 2 处、10 次循环必须恰好 1 处。
+
+注意：这改变了装饰阶段的随机数消耗，同一种子的植被分布会与修复前不同（地形/洞穴不受影响）。

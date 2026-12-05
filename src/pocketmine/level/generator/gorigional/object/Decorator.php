@@ -293,20 +293,13 @@ class Decorator{
 			$this->reedGen->generate($w, $r, new BlockPos($x, $terrainHeight, $z));
 		}
 
-		// Java 在 biome 自身芦苇数量之外固定再生成 10 次。
+		// Java BiomeDecorator 在 biome 自身芦苇数量（reedsPerChunk）之外，
+		// 固定再生成 10 次；这里只能有一份，重复会直接翻倍河边甘蔗密度。
 		for($i = 0; $i < 10; $i++){
 			$x = $pos->x + $r->nextBoundedInt(16) + 8;
 			$z = $pos->z + $r->nextBoundedInt(16) + 8;
 			$terrainHeight = $r->nextBoundedInt(($w->getHeight($x, $z) + 1) * 2);
 			$this->reedGen->generate($w, $r, new BlockPos($x, $terrainHeight, $z));
-		}
-
-		// Java BiomeDecorator：无论群系配置如何，都固定再尝试 10 次芦苇。
-		for($i = 0; $i < 10; $i++){
-			$x = $r->nextBoundedInt(16);
-			$z = $r->nextBoundedInt(16);
-			$terrainHeight = $w->getHeight($pos->x + $x, $pos->z + $z);
-			$this->reedGen->generate($w, $r, $pos->add($x, $terrainHeight + 1, $z));
 		}
 
 		if($r->nextBoundedInt(32) === 0){
