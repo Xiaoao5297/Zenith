@@ -5802,14 +5802,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					//SEC-006 defense in depth: deduct ingredients according to the recipe's
 					//own ingredient map instead of trusting the client-reported grid,
 					//so a crafted item always consumes every material the recipe needs.
-					$ingredients = [];
-					foreach($recipe->getIngredientMap() as $row){
-						foreach($row as $ingredient){
-							if($ingredient->getId() !== Item::AIR){
-								$ingredients[] = $ingredient;
-							}
-						}
-					}
+					//注意：配方里的 count 是整份配方的总数（熔炉 = 8 个圆石），
+					//不能直接当成每个格子的需求量，否则 8 格 x8 会要求 64 个圆石。
+					$ingredients = $recipe->getIngredientList();
 				}else{
 					$ingredients = $gridInput;
 				}
@@ -5817,13 +5812,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					//Win10/PC 客户端不在合成事件里携带合成格物品, 用配方定义兜底
 					$ingredients = [];
 					if($recipe instanceof ShapedRecipe){
-						foreach($recipe->getIngredientMap() as $row){
-							foreach($row as $ingredient){
-								if($ingredient->getId() !== Item::AIR){
-									$ingredients[] = $ingredient;
-								}
-							}
-						}
+						$ingredients = $recipe->getIngredientList();
 					}elseif($recipe instanceof ShapelessRecipe){
 						foreach($recipe->getIngredientList() as $ingredient){
 							for($c = 0; $c < $ingredient->getCount(); ++$c){

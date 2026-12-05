@@ -121,6 +121,55 @@ class ShapedRecipe implements Recipe{
 	}
 
 	/**
+	 * 返回按合成格拆分的原料列表，每个元素的数量是该格实际要消耗的数量。
+	 *
+	 * setIngredient() 里传入的 count 表示这种原料在整个配方中的总数
+	 * （例如熔炉配方写 COBBLESTONE x8，实际占用 8 个格子），
+	 * 因此多格配方要按格子数平摊；只有单格多数量配方
+	 * （例如雪层 = 1 格 3 个雪块）才保留原数量。
+	 *
+	 * @return Item[]
+	 */
+	public function getIngredientList(){
+		$map = $this->getIngredientMap();
+
+		$occurrences = [];
+		foreach($map as $row){
+			foreach($row as $ingredient){
+				if($ingredient->getId() === Item::AIR){
+					continue;
+				}
+				$key = $this->ingredientKey($ingredient);
+				$occurrences[$key] = isset($occurrences[$key]) ? $occurrences[$key] + 1 : 1;
+			}
+		}
+
+		$list = [];
+		foreach($map as $row){
+			foreach($row as $ingredient){
+				if($ingredient->getId() === Item::AIR){
+					continue;
+				}
+				$key = $this->ingredientKey($ingredient);
+				$count = $occurrences[$key] > 1 ? 1 : max(1, (int) $ingredient->getCount());
+				$copy = clone $ingredient;
+				$copy->setCount($count);
+				$list[] = $copy;
+			}
+		}
+
+		return $list;
+	}
+
+	/**
+	 * @param Item $ingredient
+	 * @return string
+	 */
+	private function ingredientKey(Item $ingredient){
+		return $ingredient->getId() . ":" . ($ingredient->getDamage() === null ? "?" : $ingredient->getDamage());
+	}
+
+	/**
 	 * @param $x
 	 * @param $y
 	 * @return null|Item
