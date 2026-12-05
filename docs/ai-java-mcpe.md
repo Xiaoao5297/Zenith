@@ -198,6 +198,11 @@ php73 tests/run-tests.php          # 当前 796/796
 
 修复：`Mob` 声明 `protected $stepHeight = 1.0;`，1 格台阶直接交给 `Entity::move()` 的台阶逻辑（`ySize` 平滑抬升，约 3–4 tick 完成），并让 `needsStepJump()` 只在「台阶高于自身 stepHeight」时兜底（默认 1.0 时不会再触发 1 格跳跃）。
 
+**2026-12-05 更新**：`ySize` 抬升期间的视觉下陷被玩家观察到（“先卡进方块再上去”），
+现已改为在台阶前**提前起跳**（`Mob::EARLY_STEP_JUMP = 0.5`），并让生物的 `y`
+不再应用 `ySize` 偏移（`Entity::getVisualYSize()` 只对玩家保留该偏移）。
+详见 `docs/nightshift/2026-12-05-early-step-jump-and-enderman-clearance.md`。
+
 离线物理模拟（真实 `Entity::move()` + 方块碰撞桩 Level，20–40 tick）：
 
 | 场景 | 修复前 | 修复后 |

@@ -25,6 +25,15 @@ abstract class Mob extends Creature{
 	const PLAYER_CLEARANCE = 0.4;
 
 	/**
+	 * 提前起跳时使用的竖直速度。
+	 *
+	 * 0.42 的跳跃在当前离散重力（先减 0.08 再移动）下最高只能到约 0.9 格，
+	 * 从半格远起跳时不一定能赶在贴到台阶侧面前越过 1 格顶面。0.5 的峰值
+	 * 约 1.3 格，能在探测到台阶后的 3~8 tick 内稳定越过。
+	 */
+	const EARLY_STEP_JUMP = 0.5;
+
+	/**
 	 * 跨 1 格台阶的高度；1 格台阶由 Entity::move() 自动抬升，
 	 * 不触发 0.42 跳跃，0.42 只在 stepHeight 不足时兜底。
 	 */
@@ -373,6 +382,19 @@ abstract class Mob extends Creature{
 	// ===== 地形感知移动（供 Behavior 与 PathNavigate 使用）=====
 
 	/**
+	 * 身体需要占用的方块层数（脚底那一层算第 1 层）。
+	 *
+	 * 默认按碰撞箱高度向上取整：1.8 格高的普通生物是 2 层。
+	 * 末影人等"客户端模型明显高于碰撞箱"的生物可以覆写，
+	 * 让寻路和移动检测按真实模型高度留出空间，避免钻进矮隧道。
+	 *
+	 * @return int
+	 */
+	public function getBodyLayers() : int{
+		return max(1, (int) ceil($this->height));
+	}
+
+	/**
 	 * 本 tick 是否还可以写入一次 motion。
 	 * 同一 tick 内只允许第一次调用生效，后续调用视为“已被其他来源占用”，
 	 * 防止行为层与寻路层在同一 tick 互相覆盖。
@@ -422,10 +444,10 @@ abstract class Mob extends Creature{
 		$x = $this->x + $direction->x * $probe;
 		$z = $this->z + $direction->z * $probe;
 		$evaluator = new NodeEvaluator($level);
-		$groundY = $evaluator->findGroundY($x, $this->y, $z, $this->height, $this->width, max(1.2, $this->stepHeight), 1.1);
+		$groundY = $evaluator->findGroundY($x, $this->y, $z, $this->getBodyLayers(), $this->width, max(1.2, $this->stepHeight), 1.1);
 		$blocked = false;
 		if($groundY === null){
-			$blocked = !$evaluator->isBodyClear($x, $this->y, $z, $this->height, $this->width, false);
+			$blocked = !$evaluator->isBodyClear($x, $this->y, $z, $this->getBodyLayers(), $this->width, false);
 			if(!$blocked and (!$this->isInsideOfWater() or !$evaluator->isBodyClear($x, $this->y, $z, $this->height, $this->width))){
 				$this->motionX = $this->motionZ = 0.0;
 				return false;
@@ -439,8 +461,24 @@ abstract class Mob extends Creature{
 		// 只比较 (groundY - floor(y)) 会让生物每 tick 都触发一次跳跃。
 		// stepHeight 默认为 1.0，1 格台阶由 Entity::move() 的台阶逻辑自动抬升；
 		// 这里只在 stepHeight 不足时才用 0.42 兜底，避免叠加出反复跳跃。
-		if($groundY !== null and self::needsStepJump($this->y, $groundY, $this->onGround, $this->isInsideOfWater(), $this->stepHeight)){
-			$this->motionY = 0.42;
+		$dx = (int) floor($x);
+		$dy = (int) floor($this->y);
+		$dz = (int) floor($z);
+		$inWater = $this->isInsideOfWater();
+		if($groundY !== null and $this->onGround and !$inWater){
+			$stepUp = $groundY - $this->y;
+			$stepBlock = $level->getBlock(new Vector3($dx, $dy, $dz));
+			$stepTop = $stepBlock->getBoundingBox();
+			$stepRise = $stepTop === null ? 0.0 : $stepTop->maxY - $this->y;
+
+			if($stepUp > 0.01 and $stepUp <= $this->stepHeight + 0.001 and $stepRise >= 0.9){
+				// 提前起跳：探测列是整格台阶时，在身体还没贴上台阶侧面之前就抬起。
+				$this->motionY = max($this->motionY, self::EARLY_STEP_JUMP);
+			}elseif(self::needsStepJump($this->y, $groundY, $this->onGround, $inWater, $this->stepHeight)){
+				$this->motionY = 0.42;
+			}
+		}elseif($groundY !== null and $groundY - $this->y < -1.1 and $this->onGround){
+			$this->motionY = -0.15;
 		}
 
 		// 返回 false 让 MoveControl 累计 blockedTicks，到阈值后重算路径。

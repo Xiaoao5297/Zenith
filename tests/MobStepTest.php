@@ -137,6 +137,8 @@ class MobStepTest{
 		$mob->ticksLived = 0;
 
 		$jumps = 0;
+		$firstJumpX = null;
+		$maxSink = 0.0;
 		$backWards = 0.0;
 		$prevX = $mob->x;
 		$maxY = $mob->y;
@@ -147,6 +149,9 @@ class MobStepTest{
 			$mob->moveInDirection(new \pocketmine\math\Vector3(1, 0, 0), 0.21);
 			if($mob->motionY > 0.4){
 				++$jumps;
+				if($firstJumpX === null){
+					$firstJumpX = $mob->x;
+				}
 			}
 
 			$mob->motionY -= 0.08;
@@ -159,12 +164,13 @@ class MobStepTest{
 			$mob->motionX *= $friction;
 			$mob->motionZ *= $friction;
 
+			$maxSink = max($maxSink, $mob->boundingBox->minY - $mob->y);
 			$backWards = max($backWards, $prevX - $mob->x);
 			$prevX = $mob->x;
 			$maxY = max($maxY, $mob->y);
 		}
 
-		return [$mob->x, $mob->y, $maxY, $jumps, $backWards];
+		return [$mob->x, $mob->y, $maxY, $jumps, $backWards, $firstJumpX, $maxSink];
 	}
 
 	public static function run() : array{
@@ -208,15 +214,17 @@ class MobStepTest{
 		}
 		$out[] = ["support_snap_never_bounces_up", $supportMob->motionY <= 0.000001, "motionY=" . $supportMob->motionY];
 
-		// 1 格台阶：stepHeight = 1.0，由 Entity::move() 自动抬升，全程不应起跳。
-		list($stepX, $stepY, $stepMaxY, $stepJumps, $stepBack) = self::simulate(function($x, $z){
+		// 1 格台阶：应在贴到台阶侧面之前提前起跳，且模型不能陷进方块。
+		list($stepX, $stepY, $stepMaxY, $stepJumps, $stepBack, $stepFirstJumpX, $stepSink) = self::simulate(function($x, $z){
 			return $x >= 2 ? 65 : 64;
 		}, 40);
 		$out[] = ["walks_up_one_block_step", $stepX > 4.5, "40 tick 后 x=" . round($stepX, 2)];
 		$out[] = ["stands_on_step_top", abs($stepY - 65.0) < 0.05, "y=" . round($stepY, 2)];
-		$out[] = ["step_climb_never_jumps", $stepJumps === 0, "jumps=" . $stepJumps];
+		$out[] = ["step_climb_jumps_early", $stepFirstJumpX !== null and $stepFirstJumpX < 2.0, "first jump x=" . ($stepFirstJumpX === null ? "none" : round($stepFirstJumpX, 2))];
+		$out[] = ["step_climb_jumps_reasonably", $stepJumps >= 1 and $stepJumps <= 2, "jumps=" . $stepJumps];
+		$out[] = ["step_climb_never_sinks", $stepSink < 0.01, "max sink=" . round($stepSink, 4)];
 		$out[] = ["step_climb_never_reverses", $stepBack < 0.001, "max backward=" . round($stepBack, 4)];
-		$out[] = ["step_climb_height_is_bounded", $stepMaxY <= 65.001, "maxY=" . round($stepMaxY, 3)];
+		$out[] = ["step_climb_height_is_bounded", $stepMaxY <= 65.35, "maxY=" . round($stepMaxY, 3)];
 
 		// 2 格墙：不应尝试起跳，也不应穿墙。
 		list($wallX, , , $wallJumps) = self::simulate(function($x, $z){
