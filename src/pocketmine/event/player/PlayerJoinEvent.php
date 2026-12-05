@@ -34,6 +34,7 @@ class PlayerJoinEvent extends PlayerEvent{
 	/** @var string|TextContainer */
 	protected $joinMessage;
 
+	/*
 	public function __construct(Player $player, $joinMessage){
 		$this->player = $player;
 		$this->joinMessage = $joinMessage;
@@ -44,6 +45,7 @@ class PlayerJoinEvent extends PlayerEvent{
 			$this->joinMessage = "";
 		}
 	}
+	*/
 
 	/**
 	 * @param string|TextContainer $joinMessage
