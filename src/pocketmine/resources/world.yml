@@ -92,13 +92,13 @@ level:
  #随机闪电间隔，默认为10秒，0 = 禁用
  lightning-time: 20000
  #设置闪电是否带火
- lightning-fire: false
+ lightning-fire: true
  #设置是否启用火的蔓延
- fire-spread: false
+ fire-spread: true
 
 world:
- #是否自然生成要塞 (MCPE 0.14 默认: false)
- generate-stronghold: false
+ #是否自然生成要塞 (与原版一致，默认开启)
+ generate-stronghold: true
  #按世界名单禁用自然刷怪 (填写世界文件夹名, 多个用逗号分隔)
  no-natural-mob-spawn: []
  #按世界名单禁用生物掉落与经验
@@ -126,10 +126,10 @@ world:
 #genisys.yml 里同名的 nether.allow-nether / nether.level-name 含义相同,
 #迁移时如果本文件已有值则保留本文件的值。
 nether:
- #是否启用下界传送门 (黑曜石框架点燃、传送与坐标 1:8 缩放). 默认 false, 关闭时点燃/传送全部 no-op.
- enabled: false
+ #是否启用下界传送门 (黑曜石框架点燃、传送与坐标 1:8 缩放). 与原版一致，默认开启.
+ enabled: true
  #是否在启动时加载/生成下界维度 (旧键, 与 enabled 任一为 true 即可点燃传送门; 真正传送仍需本项为 true)
- allow-nether: false
+ allow-nether: true
  #下界世界的文件夹名; Level 只有在文件夹名等于该值且 allow-nether 为 true 时才标记为下界维度
  level-name: "nether"
 

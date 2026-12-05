@@ -59,9 +59,9 @@ server:
  #Erfahrungsdaten vorab erzeugen, 0 = deaktiviert
  experience-cache: 65535
  #Eisengolems spawnen lassen
- allow-iron-golem: false
+ allow-iron-golem: true
  #Schneegolems spawnen lassen
- allow-snow-golem: false
+ allow-snow-golem: true
  #Amboss und Zaubertisch erlauben
  allow-anvilandenchanttable: true
  #server.log deaktivieren
@@ -96,7 +96,7 @@ server:
  #Wurftränke aktivieren
  allow-splash-potion: true
  #Erweiterten Befehlsselektor aktivieren
- advanced-command-selector: false
+ advanced-command-selector: true
 
 redstone:
  ##########################################
@@ -114,6 +114,6 @@ ai:
  #KI-Hauptschalter
  enable: true
  #Ob Creeper-Explosionen Blöcke zerstören
- creeper-explode-destroy-block: false
+ creeper-explode-destroy-block: true
  #Kreaturen automatisch spawnen lassen
  mobgenerate: true

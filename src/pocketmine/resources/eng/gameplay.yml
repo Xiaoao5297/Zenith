@@ -59,9 +59,9 @@ server:
  #Pre-generate experience data, 0 = disabled
  experience-cache: 65535
  #Allow iron golems to spawn
- allow-iron-golem: false
+ allow-iron-golem: true
  #Allow snow golems to spawn
- allow-snow-golem: false
+ allow-snow-golem: true
  #Allow anvils and enchanting tables
  allow-anvilandenchanttable: true
  #Disable server.log
@@ -96,7 +96,7 @@ server:
  #Enable splash potions
  allow-splash-potion: true
  #Enable the advanced command selector
- advanced-command-selector: false
+ advanced-command-selector: true
 
 redstone:
  ##########################################
@@ -114,6 +114,6 @@ ai:
  #Master AI switch
  enable: true
  #Whether creeper explosions destroy blocks
- creeper-explode-destroy-block: false
+ creeper-explode-destroy-block: true
  #Allow mobs to spawn automatically
  mobgenerate: true

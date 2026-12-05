@@ -92,13 +92,13 @@ level:
  #Zufälliges Blitzintervall, Standard 10 Sekunden, 0 = deaktiviert
  lightning-time: 20000
  #Ob Blitze Feuer entzünden
- lightning-fire: false
+ lightning-fire: true
  #Feuerausbreitung aktivieren
- fire-spread: false
+ fire-spread: true
 
 world:
  #Ob Festungen natürlich entstehen (MCPE 0.14 Standard: false)
- generate-stronghold: false
+ generate-stronghold: true
  #Disable natural mob spawning per world (world folder names, comma separated)
  no-natural-mob-spawn: []
  #Disable mob drops and experience per world
@@ -126,10 +126,10 @@ world:
 #genisys.yml had nether.allow-nether / nether.level-name with the same meaning;
 #on migration, values already in this file win.
 nether:
- #Enable nether portals (igniting obsidian frames, teleporting and 1:8 scaling). Default false; when off, igniting and teleporting are no-ops.
- enabled: false
+ #Enable nether portals (igniting obsidian frames, teleporting and 1:8 scaling). Enabled by default; set to false to disable.
+ enabled: true
  #Nether-Dimension beim Start laden/erzeugen (alter Schlüssel; Portale zünden, wenn dieser Wert oder enabled true ist, Teleportieren braucht aber diesen Wert)
- allow-nether: false
+ allow-nether: true
  #Ordnername der Nether-Welt; eine Level gilt nur dann als Nether, wenn der Ordnername passt und allow-nether true ist
  level-name: "nether"
 
