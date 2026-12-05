@@ -55,7 +55,7 @@ final class NetherPortalHelper{
 			return false;
 		}
 
-		if((bool) $server->getAdvancedProperty("nether.enabled", false)){
+		if((bool) $server->getAdvancedProperty("nether.enabled", true)){
 			return true;
 		}
 

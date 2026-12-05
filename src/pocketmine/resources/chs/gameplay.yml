@@ -59,9 +59,9 @@ server:
  #预生成经验数据，0=禁用
  experience-cache: 65535
  #选择是否允许生成铁傀儡
- allow-iron-golem: false
+ allow-iron-golem: true
  #选择是否允许生成雪傀儡
- allow-snow-golem: false
+ allow-snow-golem: true
  #选择是否允许使用铁砧和附魔台
  allow-anvilandenchanttable: true
  #选择是否禁用 server.log
@@ -96,7 +96,7 @@ server:
  #设置是否启用喷溅药水
  allow-splash-potion: true
  #设置是否启用高级命令选择器
- advanced-command-selector: false
+ advanced-command-selector: true
 
 redstone:
  ##########################################
@@ -114,6 +114,6 @@ ai:
  #AI 总开关
  enable: true
  #苦力怕爆炸时是否破坏方块
- creeper-explode-destroy-block: false
+ creeper-explode-destroy-block: true
  #选择是否允许生物自动生成
  mobgenerate: true

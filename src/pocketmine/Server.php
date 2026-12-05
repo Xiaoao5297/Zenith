@@ -451,8 +451,8 @@ class Server{
 	public $chunkRadius = -1;
 	public $destroyBlockParticle = true;
 	public $allowSplashPotion = true;
-	public $fireSpread = false;
-	public $advancedCommandSelector = false;
+	public $fireSpread = true;
+	public $advancedCommandSelector = true;
 
 	/** @var CraftingDataPacket */
 	private $recipeList = null;
@@ -2052,9 +2052,9 @@ class Server{
 		$this->expEnabled = $this->getAdvancedProperty("player.experience", true);
 		$this->keepInventory = $this->getAdvancedProperty("player.keep-inventory", false);
 		$this->keepExperience = $this->getAdvancedProperty("player.keep-experience", false);
-		$this->netherEnabled = $this->getAdvancedProperty("nether.allow-nether", false);
+		$this->netherEnabled = $this->getAdvancedProperty("nether.allow-nether", true);
 		$this->netherName = $this->getAdvancedProperty("nether.level-name", "nether");
-		$this->enderEnabled = $this->getAdvancedProperty("ender.allow-ender", false);
+		$this->enderEnabled = $this->getAdvancedProperty("ender.allow-ender", true);
 		$this->enderName = $this->getAdvancedProperty("ender.level-name", "ender");
 		$this->skyworldEnabled = $this->getAdvancedProperty("skyworld.allow-skyworld", false);
 		$this->skyworldName = $this->getAdvancedProperty("skyworld.level-name", "skyworld");
@@ -2108,7 +2108,7 @@ class Server{
 			"irongolem" => $this->getAdvancedProperty("ai.iron-golem", true),
 			"snowgolem" => $this->getAdvancedProperty("ai.snow-golem", true),
 			"pigzombie" => $this->getAdvancedProperty("ai.pigzombie", true),
-			"creeperexplode" => $this->getAdvancedProperty("ai.creeper-explode-destroy-block", false),
+			"creeperexplode" => $this->getAdvancedProperty("ai.creeper-explode-destroy-block", true),
 			"mobgenerate" => $this->getAdvancedProperty("ai.mobgenerate", false),
 			"pathfinding-range" => $this->getAdvancedProperty("ai.pathfinding-range", 32),
 			"pathfinding-vertical-range" => $this->getAdvancedProperty("ai.pathfinding-vertical-range", 8),
@@ -2117,8 +2117,8 @@ class Server{
 		];
 		$this->inventoryNum = min(91, $this->getAdvancedProperty("player.inventory-num", 36));
 		$this->hungerTimer = $this->getAdvancedProperty("player.hunger-timer", 80);
-		$this->allowSnowGolem = $this->getAdvancedProperty("server.allow-snow-golem", false);
-		$this->allowIronGolem = $this->getAdvancedProperty("server.allow-iron-golem", false);
+		$this->allowSnowGolem = $this->getAdvancedProperty("server.allow-snow-golem", true);
+		$this->allowIronGolem = $this->getAdvancedProperty("server.allow-iron-golem", true);
 		$this->autoClearInv = $this->getAdvancedProperty("player.auto-clear-inventory", true);
 		$this->redstoneEnabled = $this->getAdvancedProperty("redstone.enable", false);
 		$this->allowFrequencyPulse = $this->getAdvancedProperty("redstone.allow-frequency-pulse", false);
@@ -2134,8 +2134,8 @@ class Server{
 		$this->chunkRadius = $this->getAdvancedProperty("player.chunk-radius", -1);
 		$this->destroyBlockParticle = $this->getAdvancedProperty("server.destroy-block-particle", true);
 		$this->allowSplashPotion = $this->getAdvancedProperty("server.allow-splash-potion", true);
-		$this->fireSpread = $this->getAdvancedProperty("level.fire-spread", false);
-		$this->advancedCommandSelector = $this->getAdvancedProperty("server.advanced-command-selector", false);
+		$this->fireSpread = $this->getAdvancedProperty("level.fire-spread", true);
+		$this->advancedCommandSelector = $this->getAdvancedProperty("server.advanced-command-selector", true);
 	}
 
 	public function generateExpCache($level){

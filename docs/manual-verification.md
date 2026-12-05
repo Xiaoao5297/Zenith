@@ -560,13 +560,10 @@ anti-xray:
 
 ```yaml
 nether:
- enabled: false      # 允许点燃传送门 + 传送
- allow-nether: false # 启动时加载/生成下界维度（旧键，逻辑与 enabled 相同地参与点燃判断）
+ enabled: true       # 允许点燃传送门 + 传送（模板默认开启，关掉即原版式禁用）
+ allow-nether: true  # 启动时加载/生成下界维度（旧键，逻辑与 enabled 相同地参与点燃判断）
  level-name: "nether"
 ```
-
-> 模板默认值都是 `false`：全新安装的服务器**必须**把 `enabled` 与 `allow-nether` 都改成 `true`
-> 并重启，否则点燃黑曜石只会收到“已被服务器禁用”的提示。
 
 验证步骤（必须先 `allow-nether: true` 并重启，让下界维度真正存在）：
 
@@ -575,9 +572,7 @@ nether:
 3. 下界再点燃一个门、返回主世界 → 坐标放大 8 倍；若目标位置没有门，应落在安全落点而不是虚空/岩层里。
 4. 破坏框架后门消失；框架不完整（缺角、内部尺寸不对）时打火石不应生成门。
 5. `enabled: true` 但 `allow-nether: false` → 可以点燃，但进入后不传送，日志出现一行 `[NetherPortal]` 告警，玩家不被踢。
-6. 主世界 `enabled: false` → 打火石对黑曜石不生成门，并给玩家一条红字提示
-   「下界传送门已被服务器禁用（world.yml 的 nether.enabled）」；打火石不被消耗，
-   原有 `/setblock` 等逻辑不受影响。
+6. 主世界 `enabled: false` → 打火石对黑曜石不生成门（静默），原有 `/setblock` 等逻辑不受影响。
 
 注意：
 - 目标世界缺失时 helper 只警告一次并 no-op，不会抛异常；排查时先看 `nether.level-name` 是否与 `world.yml` / `server.properties` 里实际世界名一致。
