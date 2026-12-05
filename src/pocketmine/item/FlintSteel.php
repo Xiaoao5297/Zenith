@@ -46,7 +46,15 @@ class FlintSteel extends Tool{
 	}
 
 	public function onActivate(Level $level, Player $player, Block $block, Block $target, $face, $fx, $fy, $fz){
-		if($target->getId() === Block::OBSIDIAN and NetherPortalHelper::isEnabled($level)){//黑曜石 4*5最小 23*23最大
+		if($target->getId() === Block::OBSIDIAN and !NetherPortalHelper::isEnabled($level)){
+			// 传送门总开关关闭时明确告诉玩家原因，否则点燃黑曜石会毫无反应。
+			if($player !== null){
+				$player->sendMessage(\pocketmine\utils\TextFormat::RED . "下界传送门已被服务器禁用（world.yml 的 nether.enabled）");
+			}
+			return false;
+		}
+
+		if($target->getId() === Block::OBSIDIAN){//黑曜石 4*5最小 23*23最大
 			//A5: 先用 NetherPortalHelper 做完整框架校验 (内部尺寸/上下边框), 失败再回退到下面的旧算法.
 			if(NetherPortalHelper::createPortal($level, $target)){
 				if($player->isSurvival()){

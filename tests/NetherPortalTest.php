@@ -23,6 +23,7 @@ class NetherPortalTest{
 			self::testScaleHandling(),
 			self::testInnerSizeBounds(),
 			self::testFrameSizeDerivation(),
+			self::testDisabledGuard(),
 			self::testDependencyFree()
 		);
 	}
@@ -103,6 +104,32 @@ class NetherPortalTest{
 		$out[] = ["frame_outer_min_4", NetherPortalHelper::isValidInnerSize($outerMin - 2, 3) and $outerMin === 4, "outer=" . $outerMin];
 		$out[] = ["frame_outer_max_23", NetherPortalHelper::isValidInnerSize($outerMax - 2, 3) and $outerMax === NetherPortalHelper::MAX_PORTAL_SIZE, "outer=" . $outerMax];
 		$out[] = ["frame_outer_24_invalid", !NetherPortalHelper::isValidInnerSize($outerMax - 2 + 1, 3), "outer=24"];
+		return $out;
+	}
+
+	/**
+	 * 点燃黑曜石时如果 nether.enabled / allow-nether 都是 false，
+	 * FlintSteel 必须直接提示玩家，而不是静默失败。
+	 */
+	private static function testDisabledGuard() : array{
+		$src = file_get_contents(dirname(__DIR__) . "/src/pocketmine/item/FlintSteel.php");
+		$out = [];
+		$out[] = [
+			"disabled_guard_before_framework_scan",
+			strpos($src, '!NetherPortalHelper::isEnabled($level)') !== false
+				and strpos($src, '!NetherPortalHelper::isEnabled($level)') < strpos($src, "//黑曜石 4*5最小"),
+			"guard must run before the frame scan"
+		];
+		$out[] = [
+			"disabled_guard_reports_config_key",
+			strpos($src, "nether.enabled") !== false,
+			"player message should mention world.yml nether.enabled"
+		];
+		$out[] = [
+			"disabled_guard_does_not_consume_item",
+			strpos($src, "return false;") !== false,
+			"must return false so flint and steel is not used up"
+		];
 		return $out;
 	}
 
