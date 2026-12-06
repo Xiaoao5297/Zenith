@@ -57,6 +57,8 @@ use pocketmine\utils\Random;
  */
 class Gorigional extends Generator{
 	const NAME = "gorigional";
+	/** 每个任务最多保留的阶段记录数，防止异常任务无限占用内存 */
+	const MAX_TIMING_RECORDS = 4096;
 
 	/**
 	 * Java 1.7.10 ChunkProviderGenerate 的常量（`func_147423_a`）。
@@ -125,31 +127,18 @@ class Gorigional extends Generator{
 	private $stronghold;
 	/** @var GeneratorWorld */
 	private $world;
-	/** @var bool 是否输出地形生成阶段耗时 */
-	private $debugTiming = false;
-	/** @var bool 使用 info 级别输出（否则走 debug 级别） */
-	private $debugTimingInfo = false;
-	/** @var \pocketmine\utils\MainLogger|null */
-	private $debugLogger = null;
+	/** @var bool 是否采集地形生成阶段耗时；由 worker 注册任务按 debug.generator-timing 设置 */
+	private $timingEnabled = false;
+	/** @var array[] 当前任务累积的阶段记录，任务结束时由 GenerationTask/PopulationTask 取走 */
+	private $timingRecords = [];
 
 	public function __construct(array $settings = []){
 
 	}
 
 	public function init(ChunkManager $level, Random $random){
-		$initStart = microtime(true);
-		$initMemory = memory_get_usage(false);
 		$this->level = $level;
 		$this->seed = $level->getSeed();
-
-		if($level instanceof Level){
-			$this->debugLogger = $level->getServer()->getLogger();
-			$this->debugTiming = (bool) $level->getServer()->getProperty("debug.generator-timing", false);
-			$this->debugTimingInfo = $this->debugTiming;
-			if(!$this->debugTiming && defined("pocketmine\\DEBUG") && \pocketmine\DEBUG > 1){
-				$this->debugTiming = true;
-			}
-		}
 
 		// Java 1.7.10 的七个地形噪声共用同一个 java.util.Random(seed)。
 		$rnd = new JavaRandom($this->seed);
@@ -182,9 +171,7 @@ class Gorigional extends Generator{
 		$this->caves->maxHeight = self::MAX_HEIGHT;
 		$this->ravines->maxHeight = self::MAX_HEIGHT;
 		$this->world = new GeneratorWorld($level, $this->seed, new WorldChunkManager($this->genLayer, $this->biomeGen));
-		Decorator::setTimingCallback(function($stage, $startTime, $startMemory, $chunkX, $chunkZ){
-			$this->logTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory);
-		});
+		$this->syncTimingCallback();
 		$this->mineshaft = new MapGenMineshaft($this->seed);
 		$this->scatteredFeature = new MapGenScatteredFeature($this->seed);
 		$this->village = new MapGenVillage($this->seed);
@@ -205,38 +192,88 @@ class Gorigional extends Generator{
 
 		if($level instanceof Level){
 			$level->getServer()->getLogger()->info("[Gorigional] MCPE terrain generator active, seed=" . $this->seed);
-			$this->logTiming(null, null, "init", $initStart, $initMemory);
 		}
 	}
 
 	/**
-	 * 输出单个地形阶段的耗时与内存信息。
-	 * $chunkX/$chunkZ 为 null 时用于 init 等全局阶段。
+	 * @return bool
 	 */
-	private function logTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory){
-		if(!$this->debugTiming || $this->debugLogger === null || $startTime === null){
+	public function isTimingEnabled(){
+		return $this->timingEnabled;
+	}
+
+	/**
+	 * 由 GeneratorRegisterTask 在 worker 中按 debug.generator-timing 设置。
+	 *
+	 * @param bool $enabled
+	 */
+	public function setTimingEnabled($enabled){
+		$this->timingEnabled = (bool) $enabled;
+		if(!$this->timingEnabled){
+			$this->timingRecords = [];
+		}
+		$this->syncTimingCallback();
+	}
+
+	/**
+	 * 让 Decorator 的静态计时回调与本 generator 的采集开关保持一致；
+	 * 关闭时显式清空，避免上一位 generator/世界的回调残留。
+	 */
+	private function syncTimingCallback(){
+		if($this->timingEnabled){
+			Decorator::setTimingCallback(function($stage, $startTime, $startMemory, $chunkX, $chunkZ){
+				$this->recordTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory);
+			});
+		}else{
+			Decorator::setTimingCallback(null);
+		}
+	}
+
+	/**
+	 * 取一次计时起点；关闭采集时不读取时钟和内存，返回 null。
+	 *
+	 * @return array [float|null, int|null]
+	 */
+	private function timingMark(){
+		if(!$this->timingEnabled){
+			return [null, null];
+		}
+
+		return [microtime(true), memory_get_usage(false)];
+	}
+
+	/**
+	 * 记录单个地形阶段的耗时与内存增量；关闭采集时直接返回。
+	 */
+	private function recordTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory){
+		if(!$this->timingEnabled || $startTime === null || count($this->timingRecords) >= self::MAX_TIMING_RECORDS){
 			return;
 		}
-		$ms = (microtime(true) - $startTime) * 1000.0;
-		$memDiff = (memory_get_usage(false) - $startMemory) / 1048576.0;
-		$peak = memory_get_peak_usage(false) / 1048576.0;
-		$where = $chunkX === null ? "global" : "chunk(" . $chunkX . "," . $chunkZ . ")";
-		$message = sprintf(
-			"[Gorigional] %s %-22s %8.3f ms  mem %+6.2f MB (peak %.2f MB)",
-			$where, $stage, $ms, $memDiff, $peak
-		);
-		if($this->debugTimingInfo){
-			$this->debugLogger->info($message);
-		}else{
-			$this->debugLogger->debug($message);
-		}
+		$this->timingRecords[] = [
+			"chunkX" => $chunkX === null ? 0 : (int) $chunkX,
+			"chunkZ" => $chunkZ === null ? 0 : (int) $chunkZ,
+			"stage" => (string) $stage,
+			"wallMs" => (microtime(true) - $startTime) * 1000.0,
+			"memoryDeltaBytes" => memory_get_usage(false) - (int) $startMemory
+		];
 	}
 
 	/**
 	 * 供 PopulationTask 等外部调用者记录阶段耗时；未开启计时时直接返回。
 	 */
-	public function logExternalTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory){
-		$this->logTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory);
+	public function recordExternalTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory){
+		$this->recordTiming($chunkX, $chunkZ, $stage, $startTime, $startMemory);
+	}
+
+	/**
+	 * 取走当前任务的阶段记录并清空，避免遗留到下一个任务。
+	 *
+	 * @return array[]
+	 */
+	public function takeTimingRecords(){
+		$records = $this->timingRecords;
+		$this->timingRecords = [];
+		return $records;
 	}
 
 	public function takeDeferredTiles(){
@@ -249,18 +286,6 @@ class Gorigional extends Generator{
 
 	public function getSettings(){
 		return [];
-	}
-
-	/**
-	 * 由 GeneratorRegisterTask 在主线程把日志器传给异步 worker。
-	 * worker 里的 init() 拿到的是 SimpleChunkManager，无法读取 Server 配置。
-	 *
-	 * @param \ThreadedLogger $logger
-	 */
-	public function setDebugLogger($logger){
-		$this->debugLogger = $logger;
-		$this->debugTiming = true;
-		$this->debugTimingInfo = true;
 	}
 
 	public function getWaterHeight() : int{
@@ -408,10 +433,9 @@ class Gorigional extends Generator{
 	}
 
 	private function setBlocksInChunk($chunkX, $chunkZ, FullChunk $chunk){
-		$stageStart = microtime(true);
-		$stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$biomesForGeneration = $this->genLayer->getInts($chunkX * 4 - 2, $chunkZ * 4 - 2, 10, 10);
-		$this->logTiming($chunkX, $chunkZ, "biome-sample", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "biome-sample", $stageStart, $stageMemory);
 
 		$verticalPoints = intdiv(self::MAX_HEIGHT, 8) + 1;
 		$horizontalPoints = 5;
@@ -423,13 +447,11 @@ class Gorigional extends Generator{
 		$minLimitRegion = [];
 		$maxLimitRegion = [];
 
-		$stageStart = microtime(true);
-		$stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->generateHeightmap($heightMap, $depthRegion, $mainNoiseRegion, $minLimitRegion, $maxLimitRegion, $chunkX * 4, 0, $chunkZ * 4, $biomesForGeneration);
-		$this->logTiming($chunkX, $chunkZ, "heightmap/noise", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "heightmap/noise", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true);
-		$stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$verticalSegments = intdiv(self::MAX_HEIGHT, 8);
 
 		for($i = 0; $i < 4; $i++){
@@ -492,12 +514,11 @@ class Gorigional extends Generator{
 				}
 			}
 		}
-		$this->logTiming($chunkX, $chunkZ, "density/fill", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "density/fill", $stageStart, $stageMemory);
 	}
 
 	private function replaceBiomeBlocks($x, $z, FullChunk $c, JavaRandom $rnd){
-		$stageStart = microtime(true);
-		$stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$chunkX = $x * 16;
 		$chunkZ = $z * 16;
 
@@ -554,7 +575,7 @@ class Gorigional extends Generator{
 				$c->setBiomeId($i, $j, $b->getID());
 			}
 		}
-		$this->logTiming($x, $z, "surface/biomes", $stageStart, $stageMemory);
+		$this->recordTiming($x, $z, "surface/biomes", $stageStart, $stageMemory);
 	}
 
 	/**
@@ -613,8 +634,7 @@ class Gorigional extends Generator{
 	}
 
 	private function generateChunkInternal($chunkX, $chunkZ){
-		$chunkStart = microtime(true);
-		$chunkMemory = memory_get_usage(false);
+		list($chunkStart, $chunkMemory) = $this->timingMark();
 		$chunk = $this->level->getChunk($chunkX, $chunkZ);
 		if($chunk === null){
 			return;
@@ -626,44 +646,47 @@ class Gorigional extends Generator{
 		$seed = Int64::add(Int64::mul($chunkX, 341873128712), Int64::mul($chunkZ, 132897987541));
 		$rnd = new JavaRandom($seed);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->setBlocksInChunk($chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "terrain", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "terrain", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->replaceBiomeBlocks($chunkX, $chunkZ, $chunk, $rnd);
-		$this->logTiming($chunkX, $chunkZ, "biome-surface", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "biome-surface", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->caves->generateChunk($chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "caves", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "caves", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->ravines->generateChunk($chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "ravines", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "ravines", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->mineshaft->prepare($this->world, $chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "struct-mineshaft", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "struct-mineshaft", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->village->prepare($this->world, $chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "struct-village", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "struct-village", $stageStart, $stageMemory);
 
 		if($this->stronghold !== null){
-			$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+			list($stageStart, $stageMemory) = $this->timingMark();
 			$this->stronghold->prepare($this->world, $chunkX, $chunkZ, $chunk);
-			$this->logTiming($chunkX, $chunkZ, "struct-stronghold", $stageStart, $stageMemory);
+			$this->recordTiming($chunkX, $chunkZ, "struct-stronghold", $stageStart, $stageMemory);
 		}
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->scatteredFeature->prepare($this->world, $chunkX, $chunkZ, $chunk);
-		$this->logTiming($chunkX, $chunkZ, "struct-scattered", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "struct-scattered", $stageStart, $stageMemory);
 
-		$this->logTiming($chunkX, $chunkZ, "generate TOTAL", $chunkStart, $chunkMemory);
+		$this->recordTiming($chunkX, $chunkZ, "generate TOTAL", $chunkStart, $chunkMemory);
 	}
 
 	public function populateChunk($chunkX, $chunkZ){
+		// 同一 worker 可能先后服务多个世界/生成器；装饰阶段开始前重新认领回调，
+		// 避免使用上一个 generator 残留的静态回调。
+		$this->syncTimingCallback();
 		$this->world->clearBlockCache();
 		try{
 			$this->populateChunkInternal($chunkX, $chunkZ);
@@ -673,10 +696,8 @@ class Gorigional extends Generator{
 	}
 
 	private function populateChunkInternal($chunkX, $chunkZ){
-		$populateStart = microtime(true);
-		$populateMemory = memory_get_usage(false);
-		$biomeStart = microtime(true);
-		$biomeMemory = memory_get_usage(false);
+		list($populateStart, $populateMemory) = $this->timingMark();
+		list($biomeStart, $biomeMemory) = $this->timingMark();
 		GenLayer::newEpoch();
 
 		$x = $chunkX * 16;
@@ -692,7 +713,7 @@ class Gorigional extends Generator{
 			$biomeID = $this->world->getBiome($x + 16, $z + 16);
 		}
 		$b = BiomeRegistry::getBiome($biomeID);
-		$this->logTiming($chunkX, $chunkZ, "populate-biome", $biomeStart, $biomeMemory);
+		$this->recordTiming($chunkX, $chunkZ, "populate-biome", $biomeStart, $biomeMemory);
 
 		// Java: i1 = nextLong() / 2 * 2 + 1, j1 同理；
 		//       setSeed(chunkX * i1 + chunkZ * j1 ^ worldSeed)
@@ -704,7 +725,7 @@ class Gorigional extends Generator{
 
 		$manager = new ChunkManagerAdapter($this->level, true);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$flag = false;
 		$this->mineshaft->generateStructure($this->world, $rnd, $chunkX, $chunkZ);
 		$flag = $this->village->generateStructure($this->world, $rnd, $chunkX, $chunkZ);
@@ -712,12 +733,12 @@ class Gorigional extends Generator{
 			$this->stronghold->generateStructure($this->world, $rnd, $chunkX, $chunkZ);
 		}
 		$this->scatteredFeature->generateStructure($this->world, $rnd, $chunkX, $chunkZ);
-		$this->logTiming($chunkX, $chunkZ, "struct-populate", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "struct-populate", $stageStart, $stageMemory);
 
 		$isDesert = $biomeID === 2 || $biomeID === 17;
 
 		// Java WorldGenLakes（水）
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		if(!$isDesert && !$flag && $rnd->nextBoundedInt(4) === 0){
 			$lx = $x + $rnd->nextBoundedInt(16) + 8;
 			$ly = $rnd->nextBoundedInt(256);
@@ -726,10 +747,10 @@ class Gorigional extends Generator{
 			$lake = new Lake(Block::STILL_WATER);
 			$lake->generate($manager, $rnd, new BlockPos($lx, $ly, $lz));
 		}
-		$this->logTiming($chunkX, $chunkZ, "lake-water", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "lake-water", $stageStart, $stageMemory);
 
 		// Java WorldGenLakes（岩浆）
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		if(!$flag && $rnd->nextBoundedInt(8) === 0){
 			$lx = $x + $rnd->nextBoundedInt(16) + 8;
 			$ly = $rnd->nextBoundedInt($rnd->nextBoundedInt(248) + 8);
@@ -740,10 +761,10 @@ class Gorigional extends Generator{
 				$lake->generate($manager, $rnd, new BlockPos($lx, $ly, $lz));
 			}
 		}
-		$this->logTiming($chunkX, $chunkZ, "lake-lava", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "lake-lava", $stageStart, $stageMemory);
 
 		// Java WorldGenDungeons：8 次，y = nextInt(256)。
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		for($j2 = 0; $j2 < 8; $j2++){
 			$i3 = $x + $rnd->nextBoundedInt(16) + 8;
 			$l3 = $rnd->nextBoundedInt(256);
@@ -751,17 +772,17 @@ class Gorigional extends Generator{
 			$dungeon = new Dungeon();
 			$dungeon->generate($this->world, $rnd, new BlockPos($i3, $l3, $l1));
 		}
-		$this->logTiming($chunkX, $chunkZ, "dungeons x8", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "dungeons x8", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$b->decorate($manager, $rnd, new BlockPos($x, 0, $z));
-		$this->logTiming($chunkX, $chunkZ, "decorate", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "decorate", $stageStart, $stageMemory);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = $this->timingMark();
 		$this->freezeChunk($manager, $chunkX, $chunkZ);
-		$this->logTiming($chunkX, $chunkZ, "freeze/snow", $stageStart, $stageMemory);
+		$this->recordTiming($chunkX, $chunkZ, "freeze/snow", $stageStart, $stageMemory);
 
-		$this->logTiming($chunkX, $chunkZ, "populate TOTAL", $populateStart, $populateMemory);
+		$this->recordTiming($chunkX, $chunkZ, "populate TOTAL", $populateStart, $populateMemory);
 	}
 
 	/**
