@@ -467,6 +467,10 @@ class PathNavigate{
 	 * @return Path|null
 	 */
 	private function findPath(Vector3 $from, Vector3 $to, float $entityHeight, float $width) : ?Path{
+		// 缓存只在本次同步搜索内有效；世界在调用期间不会更新。
+		$groundCache = [];
+		$costCache = [];
+
 		$startKey = $this->posKey($from);
 		$goalKey = $this->posKey($to);
 
@@ -476,12 +480,9 @@ class PathNavigate{
 
 		[$sx, $sy, $sz] = $this->keyPos($startKey);
 		[$gx, $gy, $gz] = $this->keyPos($goalKey);
-		if(!$this->evaluator->isWalkable($gx, $gy, $gz, $entityHeight, $width)){
+		if($this->getCachedGroundY($groundCache, $gx + 0.5, $gy, $gz + 0.5, $entityHeight, $width, 0.0, 0.999) === null){
 			return null;
 		}
-		$from = new Vector3($sx, $sy, $sz);
-		$to = new Vector3($gx, $gy, $gz);
-
 		$open = new \SplPriorityQueue();
 		$open->setExtractFlags(\SplPriorityQueue::EXTR_BOTH);
 
@@ -489,7 +490,7 @@ class PathNavigate{
 		$cameFrom = [];
 		$closed = [];
 
-		$startH = $this->heuristic($from, $to);
+		$startH = $this->heuristic($sx, $sy, $sz, $gx, $gy, $gz);
 		$open->insert($startKey, -$startH);
 
 		$closestKey = $startKey;
@@ -509,22 +510,22 @@ class PathNavigate{
 			$closed[$currentKey] = true;
 
 			[$cx, $cy, $cz] = $this->keyPos($currentKey);
-			$currentH = $this->heuristic(new Vector3($cx, $cy, $cz), $to);
+			$currentH = $this->heuristic($cx, $cy, $cz, $gx, $gy, $gz);
 			if($currentH < $closestH){
 				$closestH = $currentH;
 				$closestKey = $currentKey;
 			}
 
 			if($currentKey === $goalKey){
-				return $this->reconstructPath($cameFrom, $currentKey, $entityHeight, $width, false);
+				return $this->reconstructPath($cameFrom, $currentKey, $entityHeight, $width, false, $groundCache);
 			}
 
-			foreach($this->getNeighbors($cx, $cy, $cz, $entityHeight, $width) as $neighbor){
+			foreach($this->getNeighbors($cx, $cy, $cz, $entityHeight, $width, $groundCache) as $neighbor){
 				[$nx, $ny, $nz] = $neighbor;
 
-				if(abs($nx - (int) $from->x) > $this->horizontalRange or
-				   abs($nz - (int) $from->z) > $this->horizontalRange or
-				   abs($ny - (int) $from->y) > $this->verticalRange){
+				if(abs($nx - $sx) > $this->horizontalRange or
+				   abs($nz - $sz) > $this->horizontalRange or
+				   abs($ny - $sy) > $this->verticalRange){
 					continue;
 				}
 
@@ -534,13 +535,13 @@ class PathNavigate{
 				}
 
 				$moveCost = $ny > $cy ? 1.5 : ($ny < $cy ? 1.2 : 1.0);
-				$blockCost = $this->evaluator->getCost($nx, $ny, $nz, $this->waterCost);
+				$blockCost = $this->getCachedCost($costCache, $neighborKey, $nx, $ny, $nz);
 				$tentativeG = $gScore[$currentKey] + $moveCost * $blockCost;
 
 				if(!isset($gScore[$neighborKey]) or $tentativeG < $gScore[$neighborKey]){
 					$cameFrom[$neighborKey] = $currentKey;
 					$gScore[$neighborKey] = $tentativeG;
-					$f = $tentativeG + $this->heuristic(new Vector3($nx, $ny, $nz), $to);
+					$f = $tentativeG + $this->heuristic($nx, $ny, $nz, $gx, $gy, $gz);
 					$open->insert($neighborKey, -$f);
 				}
 			}
@@ -548,7 +549,7 @@ class PathNavigate{
 
 		// 找不到完整路径时，返回通往“离目标最近节点”的部分路径
 		if($closestKey !== $startKey){
-			return $this->reconstructPath($cameFrom, $closestKey, $entityHeight, $width, true);
+			return $this->reconstructPath($cameFrom, $closestKey, $entityHeight, $width, true, $groundCache);
 		}
 
 		return null;
@@ -557,16 +558,16 @@ class PathNavigate{
 	/**
 	 * 获取邻居节点（4 方向 + 上下一格）
 	 */
-	private function getNeighbors(int $x, int $y, int $z, float $entityHeight, float $width) : array{
+	private function getNeighbors(int $x, int $y, int $z, float $entityHeight, float $width, array &$groundCache) : array{
 		$neighbors = [];
 		$dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-		$ground = $this->evaluator->findGroundY($x + 0.5, $y, $z + 0.5, $entityHeight, $width, 0.0, 0.999) ?? $y;
+		$ground = $this->getCachedGroundY($groundCache, $x + 0.5, $y, $z + 0.5, $entityHeight, $width, 0.0, 0.999) ?? $y;
 
 		foreach($dirs as [$dx, $dz]){
 			$nx = $x + $dx;
 			$nz = $z + $dz;
 
-			$next = $this->evaluator->findGroundY($nx + 0.5, $ground, $nz + 0.5, $entityHeight, $width, 1.0, 1.0);
+			$next = $this->getCachedGroundY($groundCache, $nx + 0.5, $ground, $nz + 0.5, $entityHeight, $width, 1.0, 1.0);
 			if($next === null){
 				continue;
 			}
@@ -583,25 +584,50 @@ class PathNavigate{
 	}
 
 	/**
-	 * 启发式距离（octile + 垂直）
+	 * 单次搜索内复用 findGroundY 结果。
+	 * 世界在同步搜索期间不会变化，相同参数的查询结果必然相同。
+	 *
+	 * 键用二进制 double 拼接，避免 string 转换受 ini precision 影响而把
+	 * 不同的分数高度（如 64.1 与 64.2）混成同一个缓存项。
 	 */
-	private function heuristic(Vector3 $a, Vector3 $b) : float{
-		$dx = abs($a->x - $b->x);
-		$dz = abs($a->z - $b->z);
-		$dy = abs($a->y - $b->y);
+	private function getCachedGroundY(array &$cache, float $x, float $y, float $z, float $height, float $width, float $maxRise, float $maxDrop) : ?float{
+		$key = "g" . pack('d*', $x, $y, $z, $height, $width, $maxRise, $maxDrop);
+		if(!array_key_exists($key, $cache)){
+			$cache[$key] = $this->evaluator->findGroundY($x, $y, $z, $height, $width, $maxRise, $maxDrop);
+		}
+		return $cache[$key];
+	}
+
+	/**
+	 * 单次搜索内复用同一节点的移动代价（getBlockId -> getCost）。
+	 */
+	private function getCachedCost(array &$cache, string $key, int $x, int $y, int $z) : float{
+		if(!array_key_exists($key, $cache)){
+			$cache[$key] = $this->evaluator->getCost($x, $y, $z, $this->waterCost);
+		}
+		return $cache[$key];
+	}
+
+	/**
+	 * 启发式距离（octile + 垂直），直接用整数节点坐标，避免每个邻居构造 Vector3。
+	 */
+	private function heuristic(int $ax, int $ay, int $az, int $bx, int $by, int $bz) : float{
+		$dx = abs($ax - $bx);
+		$dz = abs($az - $bz);
+		$dy = abs($ay - $by);
 		return max($dx, $dz) + 0.5 * min($dx, $dz) + $dy;
 	}
 
 	/**
 	 * 从 cameFrom 重建路径
 	 */
-	private function reconstructPath(array $cameFrom, string $currentKey, float $height, float $width, bool $partial) : Path{
+	private function reconstructPath(array $cameFrom, string $currentKey, float $height, float $width, bool $partial, array &$groundCache) : Path{
 		$points = [];
 		$key = $currentKey;
 
 		while(isset($cameFrom[$key])){
 			[$x, $y, $z] = $this->keyPos($key);
-			$ground = $this->evaluator->findGroundY($x + 0.5, $y, $z + 0.5, $height, $width, 0.0, 0.999);
+			$ground = $this->getCachedGroundY($groundCache, $x + 0.5, $y, $z + 0.5, $height, $width, 0.0, 0.999);
 			array_unshift($points, new Vector3($x + 0.5, $ground !== null && $ground < $y ? $ground : $y, $z + 0.5));
 			$key = $cameFrom[$key];
 		}

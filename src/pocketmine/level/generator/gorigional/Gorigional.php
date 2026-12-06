@@ -602,6 +602,17 @@ class Gorigional extends Generator{
 	}
 
 	public function generateChunk($chunkX, $chunkZ){
+		// 持久 GeneratorWorld 的 adapter 不能跨任务持有旧区块对象：
+		// PopulationTask 每轮都会 cleanChunks()，同坐标可能换成新实例。
+		$this->world->clearBlockCache();
+		try{
+			$this->generateChunkInternal($chunkX, $chunkZ);
+		}finally{
+			$this->world->clearBlockCache();
+		}
+	}
+
+	private function generateChunkInternal($chunkX, $chunkZ){
 		$chunkStart = microtime(true);
 		$chunkMemory = memory_get_usage(false);
 		$chunk = $this->level->getChunk($chunkX, $chunkZ);
@@ -653,6 +664,15 @@ class Gorigional extends Generator{
 	}
 
 	public function populateChunk($chunkX, $chunkZ){
+		$this->world->clearBlockCache();
+		try{
+			$this->populateChunkInternal($chunkX, $chunkZ);
+		}finally{
+			$this->world->clearBlockCache();
+		}
+	}
+
+	private function populateChunkInternal($chunkX, $chunkZ){
 		$populateStart = microtime(true);
 		$populateMemory = memory_get_usage(false);
 		$biomeStart = microtime(true);
@@ -682,7 +702,7 @@ class Gorigional extends Generator{
 		$seed = Int64::add(Int64::mul($chunkX, $k), Int64::mul($chunkZ, $l)) ^ $this->seed;
 		$rnd->setSeed($seed);
 
-		$manager = new ChunkManagerAdapter($this->level);
+		$manager = new ChunkManagerAdapter($this->level, true);
 
 		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
 		$flag = false;

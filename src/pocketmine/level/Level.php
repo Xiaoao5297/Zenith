@@ -1816,21 +1816,52 @@ class Level implements ChunkManager, Metadatable{
 	 * @return Block
 	 */
 	public function getBlock(Vector3 $pos, $cached = true){
+		//保留虚拟调度：Vector3 子类可覆盖 floor()；不能改成标量 floor() 绕过。
 		$pos = $pos->floor();
-		$index = Level::blockHash($pos->x, $pos->y, $pos->z);
+		return $this->getBlockInternal($pos->x, $pos->y, $pos->z, $cached);
+	}
+
+	/**
+	 * 整数坐标版本的 getBlock()，供 AI 等热路径使用：不构造 Vector3，也不调用 floor()。
+	 * 语义与 getBlock() 完全一致（含方块缓存与越界处理），只是坐标必须是方块整数坐标。
+	 *
+	 * @param int  $x
+	 * @param int  $y
+	 * @param int  $z
+	 * @param bool $cached
+	 *
+	 * @return Block
+	 */
+	public function getBlockAt(int $x, int $y, int $z, $cached = true){
+		return $this->getBlockInternal($x, $y, $z, $cached);
+	}
+
+	/**
+	 * getBlock()/getBlockAt() 共用的标量实现。参数不加类型约束，
+	 * 以保留 getBlock() 对覆盖 floor() 返回值的原始处理方式。
+	 *
+	 * @param int|float $x
+	 * @param int|float $y
+	 * @param int|float $z
+	 * @param bool      $cached
+	 *
+	 * @return Block
+	 */
+	private function getBlockInternal($x, $y, $z, $cached){
+		$index = Level::blockHash($x, $y, $z);
 		if($cached and isset($this->blockCache[$index])){
 			return $this->blockCache[$index];
-		}elseif($pos->y >= 0 and $pos->y < 128 and isset($this->chunks[$chunkIndex = Level::chunkHash($pos->x >> 4, $pos->z >> 4)])){
-			$fullState = $this->chunks[$chunkIndex]->getFullBlock($pos->x & 0x0f, $pos->y & 0x7f, $pos->z & 0x0f);
+		}elseif($y >= 0 and $y < 128 and isset($this->chunks[$chunkIndex = Level::chunkHash($x >> 4, $z >> 4)])){
+			$fullState = $this->chunks[$chunkIndex]->getFullBlock($x & 0x0f, $y & 0x7f, $z & 0x0f);
 		}else{
 			$fullState = 0;
 		}
 
 		$block = clone $this->blockStates[$fullState & 0xfff];
 
-		$block->x = $pos->x;
-		$block->y = $pos->y;
-		$block->z = $pos->z;
+		$block->x = $x;
+		$block->y = $y;
+		$block->z = $z;
 		$block->level = $this;
 
 		return $this->blockCache[$index] = $block;
@@ -3139,43 +3170,62 @@ class Level implements ChunkManager, Metadatable{
 	}
 
 	private function processDeferredSpawnerMarkers(FullChunk $chunk){
+		$spawnerByte = chr(Block::MONSTER_SPAWNER);
 		for($x = 0; $x < 16; ++$x){
 			for($z = 0; $z < 16; ++$z){
-				for($y = 0; $y < 128; ++$y){
-					if($chunk->getBlockId($x, $y, $z) !== Block::MONSTER_SPAWNER){
-						continue;
-					}
-
-					$marker = $chunk->getBlockData($x, $y, $z);
-					$entityId = $this->getDeferredSpawnerEntityId($marker);
-					if($entityId === 0 && $this->isDeferredSpawnerMarker($marker)){
-						$chunk->setBlockData($x, $y, $z, 0);
-						continue;
-					}
-					if($entityId === 0){
-						continue;
-					}
-
-					$worldX = ($chunk->getX() << 4) + $x;
-					$worldZ = ($chunk->getZ() << 4) + $z;
-					$tile = $chunk->getTile($x, $y, $z);
-
-					if($tile instanceof MobSpawnerTile && !$tile->closed){
-						$tile->setEntityId($entityId);
-					}else{
-						Tile::createTile(Tile::MOB_SPAWNER, $chunk, new CompoundTag("", [
-							new StringTag("id", Tile::MOB_SPAWNER),
-							new IntTag("x", $worldX),
-							new IntTag("y", $y),
-							new IntTag("z", $worldZ),
-							new IntTag("EntityId", $entityId)
-						]));
-					}
-
-					$chunk->setBlockData($x, $y, $z, 0);
+				$column = $chunk->getBlockIdColumn($x, $z);
+				if(!is_string($column) or strlen($column) !== 128){
+					//非字符串或旧/自定义格式的列长度不固定，无法按列判断，回退逐格扫描。
+					$this->processDeferredSpawnerColumn($chunk, $x, $z);
+					continue;
 				}
+				if(strpos($column, $spawnerByte) === false){
+					//整列没有刷怪笼方块，跳过该列的逐格查询。
+					continue;
+				}
+				//有候选的列回退逐格读取：处理标记可能同步修改同列方块。
+				$this->processDeferredSpawnerColumn($chunk, $x, $z);
 			}
 		}
+	}
+
+	private function processDeferredSpawnerColumn(FullChunk $chunk, int $x, int $z){
+		for($y = 0; $y < 128; ++$y){
+			if($chunk->getBlockId($x, $y, $z) !== Block::MONSTER_SPAWNER){
+				continue;
+			}
+			$this->processDeferredSpawner($chunk, $x, $y, $z);
+		}
+	}
+
+	private function processDeferredSpawner(FullChunk $chunk, int $x, int $y, int $z){
+		$marker = $chunk->getBlockData($x, $y, $z);
+		$entityId = $this->getDeferredSpawnerEntityId($marker);
+		if($entityId === 0 && $this->isDeferredSpawnerMarker($marker)){
+			$chunk->setBlockData($x, $y, $z, 0);
+			return;
+		}
+		if($entityId === 0){
+			return;
+		}
+
+		$worldX = ($chunk->getX() << 4) + $x;
+		$worldZ = ($chunk->getZ() << 4) + $z;
+		$tile = $chunk->getTile($x, $y, $z);
+
+		if($tile instanceof MobSpawnerTile && !$tile->closed){
+			$tile->setEntityId($entityId);
+		}else{
+			Tile::createTile(Tile::MOB_SPAWNER, $chunk, new CompoundTag("", [
+				new StringTag("id", Tile::MOB_SPAWNER),
+				new IntTag("x", $worldX),
+				new IntTag("y", $y),
+				new IntTag("z", $worldZ),
+				new IntTag("EntityId", $entityId)
+			]));
+		}
+
+		$chunk->setBlockData($x, $y, $z, 0);
 	}
 
 	private function isDeferredSpawnerMarker(int $marker) : bool{

@@ -1646,10 +1646,19 @@ abstract class Entity extends Location implements Metadatable{
         $maxZ = Math::ceilFloat($probe->maxZ);
         $highestTop = null;
 
+        $level = $this->level;
+        // 只有未被改写的 Level 才能安全使用整数坐标热路径；子类可能
+        // 改写 getBlock() 合成越界方块或保留传入的 Vector3，继续走原语义。
+        $exactLevel = get_class($level) === Level::class;
+
         for($x = $minX; $x <= $maxX; ++$x){
             for($y = $minY; $y <= $maxY; ++$y){
                 for($z = $minZ; $z <= $maxZ; ++$z){
-                    $block = $this->level->getBlock(new Vector3($x, $y, $z));
+                    if($exactLevel){
+                        $block = $level->getBlockAt($x, $y, $z);
+                    }else{
+                        $block = $level->getBlock(new Vector3($x, $y, $z));
+                    }
                     if($block->getId() === Block::AIR){
                         continue;
                     }
@@ -1789,10 +1798,19 @@ abstract class Entity extends Location implements Metadatable{
         $maxZ = Math::ceilFloat($probe->maxZ);
         $highestTop = null;
 
+        $level = $this->level;
+        // 只有未被改写的 Level 才能安全使用整数坐标热路径；子类可能
+        // 改写 getBlock() 合成越界方块或保留传入的 Vector3，继续走原语义。
+        $exactLevel = get_class($level) === Level::class;
+
         for($x = $minX; $x <= $maxX; ++$x){
             for($y = $minY; $y <= $maxY; ++$y){
                 for($z = $minZ; $z <= $maxZ; ++$z){
-                    $block = $this->level->getBlock(new Vector3($x, $y, $z));
+                    if($exactLevel){
+                        $block = $level->getBlockAt($x, $y, $z);
+                    }else{
+                        $block = $level->getBlock(new Vector3($x, $y, $z));
+                    }
                     if($block->getId() === Block::AIR or $block->canPassThrough()){
                         continue;
                     }
@@ -1814,6 +1832,12 @@ abstract class Entity extends Location implements Metadatable{
                         }
 
                         if($footY < $bb->minY - self::PARTIAL_BLOCK_GROUND_EPSILON){
+                            continue;
+                        }
+
+                        // 仅对未改写的 Level 跳过不会改变最高顶面的碰撞查询；
+                        // 子类可能让 getCollisionCubes 带有额外语义，保持原调用。
+                        if($exactLevel and $highestTop !== null and $bb->maxY <= $highestTop){
                             continue;
                         }
 
