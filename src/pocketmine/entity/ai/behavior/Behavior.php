@@ -64,7 +64,7 @@ abstract class Behavior{
 	 * 平滑地看向目标。
 	 * 原版 LookControl 每 tick 最多转 30 度，避免生物瞬间扭头。
 	 */
-	protected function lookAt(Entity $target, bool $includePitch = true, float $maxTurn = 30.0) : void{
+	protected function lookAt(Entity $target, bool $includePitch = true, float $maxTurn = 10.0) : void{
 		$dx = ($target->x + 0.5) - ($this->entity->x + 0.5);
 		$dz = ($target->z + 0.5) - ($this->entity->z + 0.5);
 		$targetYaw = -atan2($dx, $dz) * (180 / M_PI);
@@ -154,11 +154,7 @@ abstract class Behavior{
 	 * 不再直接设置 0.8 的 motionY，避免生物像火箭一样弹出水面。
 	 */
 	public function swimming() : void{
-		if($this->entity->isInsideOfWater()){
-			if($this->entity->motionY < 0.05){
-				$this->entity->motionY = 0.12;
-			}
-		}
+		// 水中上浮统一由 FloatGoal 结合头部水面检测控制，避免此处硬写 0.12 导致生物在水面反复蹦哒。
 	}
 
 	/**

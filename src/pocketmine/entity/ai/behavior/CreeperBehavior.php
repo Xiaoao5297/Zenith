@@ -14,7 +14,7 @@ class CreeperBehavior extends Behavior{
 	public $explodeRadius = 2.5;
 
 	/** @var float */
-	public $speed = 0.30;
+	public $speed = 0.44;
 
 	/** @var Player|null */
 	public $enemy = null;

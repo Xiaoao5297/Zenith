@@ -67,9 +67,10 @@ abstract class Creature extends Living{
         $this->recoverPartialBlockStandingHeight();
 
         if($inWater){
-            $this->motionX *= 0.8;
-            $this->motionY *= 0.8;
-            $this->motionZ *= 0.8;
+            $waterDrag = $this->isKnockedBack() ? 0.92 : 0.8;
+            $this->motionX *= $waterDrag;
+            $this->motionY *= $waterDrag;
+            $this->motionZ *= $waterDrag;
         }else{
             $friction = 1 - $this->drag;
 

@@ -26,7 +26,7 @@ class StrollBehavior extends Behavior{
 	 * 0.25 经 MoveControl 陆上 ×0.6 后为 0.15 格/tick，
 	 * 与 InCore getPm1eBaseSpeed() 的陆地基础速度一致。
 	 */
-	public function __construct(Mob $entity, float $speed = 0.25, int $timeout = 120){
+	public function __construct(Mob $entity, float $speed = 0.35, int $timeout = 120){
 		parent::__construct($entity);
 		$this->speed = $speed;
 		$this->timeout = $timeout;

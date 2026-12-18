@@ -224,6 +224,13 @@ class MobE2ETestMob extends \pocketmine\entity\Mob{
 		$this->knockbackTicks = $ticks;
 	}
 
+	public function setMotion(\pocketmine\math\Vector3 $motion){
+		$this->motionX = $motion->x;
+		$this->motionY = $motion->y;
+		$this->motionZ = $motion->z;
+		return true;
+	}
+
 	public function getName(){
 		return "MobE2ETestMob";
 	}
@@ -372,6 +379,7 @@ class MobAiMovementE2ETest{
 		$out[] = ["e2e_flat_reaches_target", abs($mob->x - 6.5) < 1.0 and abs($mob->y - 64.0) < 0.01, sprintf("x=%.2f y=%.2f", $mob->x, $mob->y)];
 		$out[] = ["e2e_flat_no_backtrack_or_nan", $allFinite and !$backtrack and $maxYawDelta <= 30.01, sprintf("maxYawDelta=%.1f", $maxYawDelta)];
 		$out[] = ["e2e_flat_emits_packets", count($flatLevel->movementPackets) >= 10, "packets=" . count($flatLevel->movementPackets)];
+		$out[] = ["e2e_flat_no_motion_spam", count($flatLevel->motionPackets) === 0, "motionPackets=" . count($flatLevel->motionPackets)];
 
 		// ===== E2E 2: 1 格台阶完整 Creature::onUpdate 攀爬（验证起跳不被清零） =====
 		$stepLevel = new MobE2ETestLevel(function(int $x, int $y, int $z) : int{
@@ -537,6 +545,20 @@ class MobAiMovementE2ETest{
 			$maxWaterY = max($maxWaterY, $waterMob->y);
 		}
 		$out[] = ["e2e_water_float_rises_without_rocket", $maxWaterY > 61.5 and $maxWaterY < 66.0, sprintf("maxWaterY=%.2f", $maxWaterY)];
+
+		// ===== E2E 11: 水中击退仍保留抛物线抬升与水平击退（不只平移） =====
+		$wkbMob = new MobE2ETestMob($waterLevel, 0.5, 61.0, 0.5);
+		$wkbMob->onGround = false;
+		$wkbMob->motionY = -0.15;
+		$wkbMob->knockBack($player, 4, -1.0, 0.0, 0.4);
+		$wkbPeakY = $wkbMob->y;
+		$wkbMinX = $wkbMob->x;
+		for($t = 1; $t <= 10; ++$t){
+			$wkbMob->onUpdate($t);
+			$wkbPeakY = max($wkbPeakY, $wkbMob->y);
+			$wkbMinX = min($wkbMinX, $wkbMob->x);
+		}
+		$out[] = ["e2e_water_knockback_lifts_and_pushes", $wkbPeakY > 61.5 and $wkbMinX < 0.0, sprintf("peakY=%.2f minX=%.2f", $wkbPeakY, $wkbMinX)];
 
 		return $out;
 	}

@@ -16,6 +16,9 @@ class LookAtPlayerBehavior extends Behavior{
 	/** @var int */
 	private $duration = 0;
 
+	/** @var int 看完一次后的冷却 tick，防止全场动物反复盯玩家 */
+	private $cooldown = 0;
+
 	public function __construct(Mob $entity, float $lookDistance = 6.0){
 		parent::__construct($entity);
 		$this->lookDistance = $lookDistance;
@@ -34,7 +37,12 @@ class LookAtPlayerBehavior extends Behavior{
 	}
 
 	public function shouldStart() : bool{
-		if(mt_rand(0, 20) !== 0){
+		if($this->cooldown > 0){
+			--$this->cooldown;
+			return false;
+		}
+		// 仅在静止时以较低概率（1/120）偶尔看玩家一眼，消除“全场自瞄”感
+		if($this->entity->isMovementControlled() or mt_rand(0, 119) !== 0){
 			return false;
 		}
 
@@ -56,15 +64,18 @@ class LookAtPlayerBehavior extends Behavior{
 		}
 
 		$this->player = $best;
-		$this->duration = 40 + mt_rand(0, 40);
+		$this->duration = 20 + mt_rand(0, 20);
 		return true;
 	}
 
 	public function canContinue() : bool{
+		if($this->entity->isMovementControlled()){
+			return false;
+		}
 		if($this->player === null or !$this->player->isAlive() or !$this->player->isConnected()){
 			return false;
 		}
-		if($this->entity->distance($this->player) > $this->lookDistance + 2){
+		if($this->entity->distance($this->player) > $this->lookDistance + 1.5){
 			return false;
 		}
 		return $this->duration-- > 0;
@@ -72,13 +83,12 @@ class LookAtPlayerBehavior extends Behavior{
 
 	public function onTick(){
 		if($this->player !== null){
-			$this->lookAt($this->player);
+			$this->lookAt($this->player, true, 6.0);
 		}
-		$this->swimming();
 	}
 
 	public function onEnd(){
 		$this->player = null;
-		$this->entity->pitch = 0;
+		$this->cooldown = 120 + mt_rand(0, 80);
 	}
 }

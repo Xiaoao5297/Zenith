@@ -155,9 +155,17 @@ abstract class Living extends Entity implements Damageable{
 		$motion->y += $base;
 		$motion->z += $z * $f * $base;
 
+		// 防止下落或水中负速度把竖直击退抵消，确保有明显的抛物线起跳而不是纯平移
+		$minLift = min($base, 0.36);
+		if($motion->y < $minLift){
+			$motion->y = $minLift;
+		}
 		if($motion->y > $base){
 			$motion->y = $base;
 		}
+
+		// 显式离地，避免 Entity::move() 把击退当作贴地台阶走平
+		$this->onGround = false;
 
 		// 击退方向有方块阻挡时减少水平击退，防止穿墙(#003)
 		if(($motion->x != 0 or $motion->z != 0) and $this->level !== null){

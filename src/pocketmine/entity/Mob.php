@@ -207,6 +207,42 @@ abstract class Mob extends Creature{
 	}
 
 	/**
+	 * 生物同步发包：普通行走只发送 MoveEntityPacket，不发送 SetEntityMotionPacket，
+	 * 避免 MCPE 0.14 客户端位置插值与速度外推互相打架导致高频抽搐；
+	 * 仅在击退窗口内下发 motion 包以呈现真实抛物线击退。
+	 */
+	protected function updateMovement(){
+		$diffPosition = ($this->x - $this->lastX) ** 2 + ($this->y - $this->lastY) ** 2 + ($this->z - $this->lastZ) ** 2;
+		$diffRotation = ($this->yaw - $this->lastYaw) ** 2 + ($this->pitch - $this->lastPitch) ** 2 + ($this->headYaw - $this->lastHeadYaw) ** 2;
+
+		if($diffPosition > 0.0004 or $diffRotation > 6.25){
+			$this->lastX = $this->x;
+			$this->lastY = $this->y;
+			$this->lastZ = $this->z;
+
+			$this->lastYaw = $this->yaw;
+			$this->lastPitch = $this->pitch;
+			$this->lastHeadYaw = $this->headYaw;
+
+			$this->level->addEntityMovement($this->chunk->getX(), $this->chunk->getZ(), $this->id, $this->x, $this->getNetworkY(), $this->z, $this->yaw, $this->pitch, $this->headYaw);
+		}
+
+		if($this->isKnockedBack() or $this->motionY > 0.2){
+			$diffMotion = ($this->motionX - $this->lastMotionX) ** 2 + ($this->motionY - $this->lastMotionY) ** 2 + ($this->motionZ - $this->lastMotionZ) ** 2;
+			if($diffMotion > 0.0025){
+				$this->lastMotionX = $this->motionX;
+				$this->lastMotionY = $this->motionY;
+				$this->lastMotionZ = $this->motionZ;
+				$this->level->addEntityMotion($this->chunk->getX(), $this->chunk->getZ(), $this->id, $this->motionX, $this->motionY, $this->motionZ);
+			}
+		}else{
+			$this->lastMotionX = $this->motionX;
+			$this->lastMotionY = $this->motionY;
+			$this->lastMotionZ = $this->motionZ;
+		}
+	}
+
+	/**
 	 * 把生物从与其重叠的玩家身上水平推开。
 	 *
 	 * 只移动生物、不移动玩家：直接改玩家坐标会造成客户端回拉/橡皮筋。
@@ -454,12 +490,7 @@ abstract class Mob extends Creature{
 			return true;
 		}
 
-		if($this->isInsideOfWater()){
-			// 只补一点上浮速度，避免和 swimming() 一起把生物弹飞
-			if($this->motionY < 0.05){
-				$this->motionY = 0.12;
-			}
-		}
+		// 水中上浮由 FloatGoal 统一控制（头部露水面即停止），不在此硬写 0.12 防止水面蹦哒。
 
 		// 探测前方约半格，用于发现墙、断崖和危险方块。
 		// 探测到墙时也要继续施加水平 motion，让 Entity::move() 的碰撞逻辑
@@ -479,8 +510,11 @@ abstract class Mob extends Creature{
 			}
 		}
 
-		$this->motionX = $direction->x * $speed;
-		$this->motionZ = $direction->z * $speed;
+		// 对标量速度做惯性平滑过渡，同时保持速度方向与身体朝向严格一致（零侧滑）
+		$currentSpeed = sqrt($this->motionX * $this->motionX + $this->motionZ * $this->motionZ);
+		$blendedSpeed = $currentSpeed * 0.3 + $speed * 0.7;
+		$this->motionX = $direction->x * $blendedSpeed;
+		$this->motionZ = $direction->z * $blendedSpeed;
 
 		// 台阶判断要用脚底的实际高度差：贴地时 y 与 floor(y) 可能差一点点，
 		// 只比较 (groundY - floor(y)) 会让生物每 tick 都触发一次跳跃。

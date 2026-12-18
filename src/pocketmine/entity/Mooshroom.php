@@ -25,7 +25,7 @@ class Mooshroom extends Animal{
 		$this->setMaxHealth(10);
 
 		$this->addBehavior(new InLoveBehavior($this));
-		$this->addBehavior(new PanicBehavior($this, 0.25, 40));
+		$this->addBehavior(new PanicBehavior($this, 0.55, 60));
 		$this->addBehavior(new FindFoodBehavior($this, 296));
 		$this->addBehavior(new StrollBehavior($this));
 		$this->addBehavior(new LookAtPlayerBehavior($this));

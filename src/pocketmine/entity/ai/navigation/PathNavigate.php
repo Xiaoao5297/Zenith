@@ -260,10 +260,10 @@ class PathNavigate{
 		while($delta < -180){
 			$delta += 360;
 		}
-		if($delta > 30){
-			$delta = 30;
-		}elseif($delta < -30){
-			$delta = -30;
+		if($delta > 20){
+			$delta = 20;
+		}elseif($delta < -20){
+			$delta = -20;
 		}
 		$this->entity->yaw = $this->normalizeAngle($this->entity->yaw + $delta);
 	}
@@ -396,6 +396,16 @@ class PathNavigate{
 
 		if($this->posKey($from) === $this->posKey($to) or $this->entity->distance($this->target) < 1.0){
 			$this->clearPath();
+			return;
+		}
+
+		// 近距离（12 格内）且直线可视无障碍时，直接平滑走向目标点，避免 A* 网格折线导致追击僵硬
+		if($from->distance($to) <= 12.0 and $this->canMoveDirectly($from, $to)){
+			$this->path = new Path([new Vector3($to->x, $to->y, $to->z)]);
+			$this->state = self::STATE_PATH_FOLLOWING;
+			$this->retryCount = 0;
+			$this->lastProgressPos = new Vector3($this->entity->x, $this->entity->y, $this->entity->z);
+			$this->lastProgressTick = $this->tickCounter;
 			return;
 		}
 

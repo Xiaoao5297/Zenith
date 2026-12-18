@@ -26,7 +26,7 @@ class Cow extends Animal{
 		$this->setMaxHealth(8);
 		
 		$this->addBehavior(new InLoveBehavior($this));
-		$this->addBehavior(new PanicBehavior($this, 0.25, 40));
+		$this->addBehavior(new PanicBehavior($this, 0.55, 60));
 		$this->addBehavior(new TemptGoal($this, [296], 0.35));
 		$this->addBehavior(new FindFoodBehavior($this, 296));
 		$this->addBehavior(new StrollBehavior($this));

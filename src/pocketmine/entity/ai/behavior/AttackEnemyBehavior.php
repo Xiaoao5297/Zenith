@@ -6,6 +6,8 @@ use pocketmine\entity\Entity;
 use pocketmine\entity\Mob;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
+use pocketmine\network\protocol\EntityEventPacket;
+use pocketmine\Server;
 use pocketmine\Player;
 
 class AttackEnemyBehavior extends Behavior{
@@ -46,7 +48,7 @@ class AttackEnemyBehavior extends Behavior{
 	/** @var int 丢失视线后的宽限 tick */
 	private $lostTicks = 0;
 
-	public function __construct(Mob $entity, array $NetWorkID, bool $attackPlayer = false, float $speed = 0.65, float $speedMultiplier = 0.50, bool $retaliationOnly = false){
+	public function __construct(Mob $entity, array $NetWorkID, bool $attackPlayer = false, float $speed = 0.65, float $speedMultiplier = 0.72, bool $retaliationOnly = false){
 		parent::__construct($entity);
 		$this->speed = $speed * $speedMultiplier;
 		$this->NetworkID = $NetWorkID;
@@ -204,7 +206,7 @@ class AttackEnemyBehavior extends Behavior{
 			++$this->lostTicks;
 		}
 
-		$attackReach = max(1.6, $this->entity->width + 1.2);
+		$attackReach = max(1.5, $this->entity->width * 1.5 + 0.7);
 		if($distance > $attackReach){
 			if($this->canSeeTarget or $distance <= 6.0){
 				$this->entity->getNavigator()->moveTo($this->enemy, $this->speed);
@@ -213,16 +215,30 @@ class AttackEnemyBehavior extends Behavior{
 			}
 		}else{
 			$this->entity->getNavigator()->clearPath();
+			// 近战停步时身体平滑转向目标，避免侧身/背身隔空攻击
+			$dx = $this->enemy->x - $this->entity->x;
+			$dz = $this->enemy->z - $this->entity->z;
+			if($dx * $dx + $dz * $dz > 1.0E-4){
+				$targetYaw = -atan2($dx, $dz) * (180 / M_PI);
+				$this->entity->yaw = $this->turnToward($this->entity->yaw, $targetYaw, 20.0);
+			}
 		}
 
-		if($distance <= $attackReach + 0.4 and $this->attackCooldown <= 0 and $this->canSeeTarget){
+		if($distance <= $attackReach + 0.15 and $this->attackCooldown <= 0 and $this->canSeeTarget){
 			$damage = method_exists($this->entity, 'getHurt') ? $this->entity->getHurt() : 3;
 			$ev = new EntityDamageByEntityEvent($this->entity, $this->enemy, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $damage);
 			$this->enemy->attack($damage, $ev);
+			// 广播原版近战挥臂动画，避免无动作隔空扣血
+			if(!$ev->isCancelled()){
+				$pk = new EntityEventPacket();
+				$pk->eid = $this->entity->getId();
+				$pk->event = EntityEventPacket::ARM_SWING;
+				Server::broadcastPacket($this->entity->getViewers(), $pk);
+			}
 			if(method_exists($this->entity, 'onSuccessfulMeleeAttack')){
 				$this->entity->onSuccessfulMeleeAttack($this->enemy, $ev);
 			}
-			$this->attackCooldown = $distance <= 3.0 ? mt_rand(10, 15) : ($distance <= 6.0 ? mt_rand(15, 20) : mt_rand(20, 30));
+			$this->attackCooldown = 20;
 		}
 
 		if($this->attackCooldown > 0){

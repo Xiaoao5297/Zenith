@@ -66,10 +66,10 @@ class StrollBehaviorTest{
 
 		$mob = self::newMobWithNavigator(0); // STATE_IDLE：无路径
 		$behavior = new StrollBehavior($mob);
-		$out[] = ["default_speed_is_025", abs($behavior->speed - 0.25) < 0.000001, "默认速度 = " . $behavior->speed];
+		$out[] = ["default_speed_is_025", abs($behavior->speed - 0.35) < 0.000001, "默认速度 = " . $behavior->speed];
 		$out[] = [
 			"move_speed_is_015",
-			abs(\pocketmine\entity\ai\control\MoveControl::normalizeSpeed($behavior->speed, false) - 0.15) < 0.000001,
+			abs(\pocketmine\entity\ai\control\MoveControl::normalizeSpeed($behavior->speed, false) - 0.21) < 0.000001,
 			"陆上实际速度 = " . \pocketmine\entity\ai\control\MoveControl::normalizeSpeed($behavior->speed, false)
 		];
 		$out[] = ["timeout_is_120", $behavior->timeout === 120, "超时 = " . $behavior->timeout];
