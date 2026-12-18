@@ -17,6 +17,7 @@
 
 namespace pocketmine\entity\ai\control;
 
+use pocketmine\entity\Entity;
 use pocketmine\entity\Mob;
 use pocketmine\math\Vector3;
 
@@ -36,6 +37,9 @@ class MoveControl{
 	/** 连续被挡多少 tick 后通知导航层重算 */
 	private const BLOCKED_TICKS_BEFORE_RECALC = 10;
 
+	/** 自动转向时每 tick 最大身体偏航角步进（度） */
+	private const MAX_TURN_STEP = 30.0;
+
 	/** @var Mob */
 	private $entity;
 
@@ -54,6 +58,9 @@ class MoveControl{
 	/** @var bool 是否有待执行的目标点 */
 	private $hasWanted = false;
 
+	/** @var bool 是否在 tick() 中自动平滑转向目标点 */
+	private $autoTurn = false;
+
 	/** @var int 连续被挡 tick 数 */
 	private $blockedTicks = 0;
 
@@ -69,12 +76,20 @@ class MoveControl{
 
 	/**
 	 * 声明目标点与速度。只记录，不移动。
+	 *
+	 * @param Vector3 $pos      目标坐标
+	 * @param float   $speed    移动速度（未乘地形系数）
+	 * @param bool    $autoTurn 为 true 时 tick() 自动平滑转向目标，避免未走导航时倒退或横滑
 	 */
-	public function setWantedPosition(Vector3 $pos, float $speed) : void{
+	public function setWantedPosition(Vector3 $pos, float $speed, bool $autoTurn = false) : void{
+		if(!is_finite($pos->x) or !is_finite($pos->y) or !is_finite($pos->z) or !is_finite($speed)){
+			return;
+		}
 		$this->wantedX = $pos->x;
 		$this->wantedY = $pos->y;
 		$this->wantedZ = $pos->z;
 		$this->speed = $speed;
+		$this->autoTurn = $autoTurn;
 		$this->hasWanted = true;
 	}
 
@@ -112,8 +127,14 @@ class MoveControl{
 		if($horizontalDist < self::ARRIVE_DISTANCE){
 			// 已到达：不再施加水平速度，避免下一 tick 朝反方向抖一下。
 			$this->hasWanted = false;
+			$this->autoTurn = false;
 			$this->blockedTicks = 0;
 			return;
+		}
+
+		if($this->autoTurn){
+			$targetYaw = rad2deg(-atan2($dx, $dz));
+			$this->entity->yaw = Entity::turnTowardAngle($this->entity->yaw ?? 0.0, $targetYaw, self::MAX_TURN_STEP);
 		}
 
 		$step = self::normalizeSpeed($this->speed, $this->entity->isInsideOfWater());
@@ -172,6 +193,7 @@ class MoveControl{
 
 	public function clearWanted() : void{
 		$this->hasWanted = false;
+		$this->autoTurn = false;
 		$this->blockedTicks = 0;
 	}
 }
