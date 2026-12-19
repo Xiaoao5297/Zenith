@@ -10,7 +10,7 @@
 - [x] A2：固定世界 seed 与区块坐标的完整输出 SHA-256 与 `d71cb76336587bd54acc7884b26f5bc06c507553` 一致。
 - [x] A3：基线与候选交替测量至少 3 轮，所有成对 payload SHA-256 相同；候选 warm `generate` 中位数降低至少 3% 或 `terrain` 阶段中位数降低至少 5%。本轮 task-level 总耗时未显示稳定 3% 改善，故用同一 timing API 对 49 个热态区块做了四轮 `terrain` 阶段 A/B，候选中位数降低 7.02%，通过预先设定的替代门槛。
 - [x] A4：PHP 7.3 所有修改文件 lint 通过、`php73 tests/run-tests.php` 全绿、`git diff --check` 通过。
-- [ ] A5：如果 A1–A4 全通过，按明确路径提交并正常推送 `perf/core-optimization`，验证远端分支 SHA 等于 HEAD；否则保持分支不变。
+- [x] A5：A1–A4 全通过；实现提交已正常推送 `perf/core-optimization`，远端分支 SHA 已与本地 HEAD 核对一致。
 
 ## Phase 0 findings and constraints
 
@@ -57,8 +57,8 @@
 - A2：官方 worker A/B 的四种场景 payload（含完整区块与 deferred 数据）SHA-256 全部一致：`e9574d2358eba13b5597609c47cf595fa1d6b2083e502ef9dc4315e8ac8a9b57`、`c764e81c09ad451cf9eab8f0a63839fd3c7e56773659c161fdc2a5e83c0797d5`、`2bc4f2f1c5a7279d917a69dcb46ed6022ccd28212302164af38a36ed13ca96c9`、`9affcd80ed46acfbe616b43c1792ea4a784ce184f66c308041ade847e4807529`。阶段 A/B 的 5×5 中心区块 block bytes hash 每次均为 `43ffb89b650c225da3609d89b2ce21353e0816700ffca8430a5c068721e4f972`。
 - A3：基线/候选四轮交替，seed 12345，热态 7×7 区块，每轮 49 个记录取阶段中位数。`terrain`：基线 `[33.144, 33.152, 33.492, 33.043] ms`，候选 `[30.417, 30.871, 30.962, 30.768] ms`；合并中位数 33.148 → 30.820 ms，**-7.02%**。其中 `heightmap/noise` 为 20.669 → 18.069 ms，**-12.58%**。`generate TOTAL` 为 94.655 → 92.760 ms（-2.00%）。官方 worker 端到端对照波动较大且未稳定达到 3% 门槛；保留与否只依据预先设置的 `terrain >=5%` 阶段门槛，不外推成服务端整体吞吐提升。
 - A4：`php73 -l src/pocketmine/level/generator/gorigional/noise/ImprovedNoise.php` 与 `php73 -l tests/ImprovedNoiseHotPathTest.php` 均无语法错误；`php73 tests/run-tests.php` 输出 **1252/1252 passed**；`git diff --check` 无输出且退出码为 0。
-- A5：待精确暂存本计划与两个 PHP 文件、提交并正常推送后，记录远端分支验证结果。
+- A5：精确暂存并提交 3 个相关路径，`git diff --cached --check` 通过；实现提交 `c944d1784b42c64ca3851527eb4dfc64d2991117` 已由 `git push origin perf/core-optimization` 正常推送。随后 `git rev-parse HEAD` 与 `git ls-remote --exit-code origin refs/heads/perf/core-optimization` 均输出 `c944d1784b42c64ca3851527eb4dfc64d2991117`。该验收记录作为后续文档提交补入，避免提交自引用 SHA。
 
 ## Summary
 
-当前候选仅把 3D Perlin 噪声中每个 Y 采样点的 floor/fade/permutation 中间量从每个 X/Z 单元重复计算改为每个 Y 计算一次；插值和累计顺序保持不变。逐位输出回归通过，热态 `terrain` 阶段四轮中位数改善 7.02%，故按预设阶段门槛保留候选。官方 worker 总耗时改善未达稳定门槛，不能据此宣称生产服持续生成吞吐提升。剩余事项：提交/推送及确认远端 SHA。
+当前候选仅把 3D Perlin 噪声中每个 Y 采样点的 floor/fade/permutation 中间量从每个 X/Z 单元重复计算改为每个 Y 计算一次；插值和累计顺序保持不变。逐位输出回归通过，热态 `terrain` 阶段四轮中位数改善 7.02%，故按预设阶段门槛保留候选。官方 worker 总耗时改善未达稳定门槛，不能据此宣称生产服持续生成吞吐提升。实现已在 `c944d1784b42c64ca3851527eb4dfc64d2991117`，本计划的验收补记随后提交；无需用户手动操作。
