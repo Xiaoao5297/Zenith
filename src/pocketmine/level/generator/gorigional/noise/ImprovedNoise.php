@@ -131,6 +131,25 @@ class ImprovedNoise{
 		$k = -1;
 
 		$d1 = 0.0; $d2 = 0.0; $d3 = 0.0; $d4 = 0.0;
+		$yCoords = [];
+		$yCoordMinusOne = [];
+		$yIndices = [];
+		$yFades = [];
+		for($j4 = 0; $j4 < $ySize; $j4++){
+			$d9 = $yOffset + $j4 * $yScale + $yc;
+			$k4 = (int) floor($d9);
+			if($d9 < $k4){
+				$k4--;
+			}
+			$l4 = $k4 & 255;
+			$d9 = $d9 - $k4;
+			$d10 = $d9 * $d9 * $d9 * ($d9 * ($d9 * 6.0 - 15.0) + 10.0);
+
+			$yCoords[$j4] = $d9;
+			$yCoordMinusOne[$j4] = $d9 - 1.0;
+			$yIndices[$j4] = $l4;
+			$yFades[$j4] = $d10;
+		}
 
 		$idx = 0;
 
@@ -155,14 +174,10 @@ class ImprovedNoise{
 				$d8 = $d7 * $d7 * $d7 * ($d7 * ($d7 * 6.0 - 15.0) + 10.0);
 
 				for($j4 = 0; $j4 < $ySize; $j4++){
-					$d9 = $yOffset + $j4 * $yScale + $yc;
-					$k4 = (int) floor($d9);
-					if($d9 < $k4){
-						$k4--;
-					}
-					$l4 = $k4 & 255;
-					$d9 = $d9 - $k4;
-					$d10 = $d9 * $d9 * $d9 * ($d9 * ($d9 * 6.0 - 15.0) + 10.0);
+					$d9 = $yCoords[$j4];
+					$d9m1 = $yCoordMinusOne[$j4];
+					$l4 = $yIndices[$j4];
+					$d10 = $yFades[$j4];
 
 					if($j4 === 0 || $l4 !== $k){
 						$k = $l4;
@@ -180,9 +195,9 @@ class ImprovedNoise{
 						$d1 = $g1 + $d6 * ($g2 - $g1);
 
 						$h = $p[$j1] & 15;
-						$g3 = $gX[$h] * $d5 + $gY[$h] * ($d9 - 1.0) + $gZ[$h] * $d7;
+						$g3 = $gX[$h] * $d5 + $gY[$h] * $d9m1 + $gZ[$h] * $d7;
 						$h = $p[$i2] & 15;
-						$g4 = $gX[$h] * ($d5 - 1.0) + $gY[$h] * ($d9 - 1.0) + $gZ[$h] * $d7;
+						$g4 = $gX[$h] * ($d5 - 1.0) + $gY[$h] * $d9m1 + $gZ[$h] * $d7;
 						$d2 = $g3 + $d6 * ($g4 - $g3);
 
 						$h = $p[$i1 + 1] & 15;
@@ -192,9 +207,9 @@ class ImprovedNoise{
 						$d3 = $g5 + $d6 * ($g6 - $g5);
 
 						$h = $p[$j1 + 1] & 15;
-						$g7 = $gX[$h] * $d5 + $gY[$h] * ($d9 - 1.0) + $gZ[$h] * ($d7 - 1.0);
+						$g7 = $gX[$h] * $d5 + $gY[$h] * $d9m1 + $gZ[$h] * ($d7 - 1.0);
 						$h = $p[$i2 + 1] & 15;
-						$g8 = $gX[$h] * ($d5 - 1.0) + $gY[$h] * ($d9 - 1.0) + $gZ[$h] * ($d7 - 1.0);
+						$g8 = $gX[$h] * ($d5 - 1.0) + $gY[$h] * $d9m1 + $gZ[$h] * ($d7 - 1.0);
 						$d4 = $g7 + $d6 * ($g8 - $g7);
 					}
 
