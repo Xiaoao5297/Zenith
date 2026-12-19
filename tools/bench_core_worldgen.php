@@ -42,7 +42,14 @@ spl_autoload_register(function(string $class) use ($source) : void{
 });
 
 // Only supplies the loaded-neighbor snapshots that PopulationTask needs.
+class BenchmarkPopulationServer{
+	public function getProperty($name, $defaultValue = null){
+		return $defaultValue;
+	}
+}
+
 class BenchmarkPopulationLevel extends Level{
+	private static $benchmarkServer;
 	private $chunksForBenchmark = [];
 
 	public function __construct(int $cx, int $cz, bool $withNeighbors){
@@ -55,6 +62,18 @@ class BenchmarkPopulationLevel extends Level{
 				}
 			}
 		}
+	}
+
+	public function getName() : string{
+		return "benchmark";
+	}
+
+	public function getServer(){
+		if(self::$benchmarkServer === null){
+			self::$benchmarkServer = new BenchmarkPopulationServer();
+		}
+
+		return self::$benchmarkServer;
 	}
 
 	public function getChunk(int $x, int $z, bool $create = false){

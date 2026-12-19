@@ -861,8 +861,24 @@ class Gorigional extends Generator{
 			return false;
 		}
 
-		$below = $y > 0 ? $chunk->getBlockId($x & 15, $y - 1, $z & 15) : 0;
-		return $below !== Block::AIR && Block::get($below)->isSolid();
+		$below = $y > 0 ? $chunk->getBlockId($x & 15, $y - 1, $z & 15) : Block::AIR;
+		return self::isSnowSupportBlock($below);
+	}
+
+	/**
+	 * Matches the support exclusions in Java BlockSnow.canPlaceBlockAt().
+	 * Ice is solid according to Block::isSolid(), but vanilla explicitly forbids
+	 * placing a snow layer directly on ice or packed ice.
+	 *
+	 * @param int $blockId
+	 * @return bool
+	 */
+	private static function isSnowSupportBlock($blockId) : bool{
+		if($blockId === Block::AIR || $blockId === Block::ICE || $blockId === Block::PACKED_ICE){
+			return false;
+		}
+
+		return Block::get($blockId)->isSolid();
 	}
 
 	private static function clampedLerp($lowerB, $upperB, $t){
