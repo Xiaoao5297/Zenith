@@ -84,8 +84,12 @@
 - 独立复核通过雪测试 13/13、缓存及覆盖测试 24/24。额外 Voronoi 探针分别覆盖 25,600 和 27,648 个矩形，均零差异；额外探针由复核代理临时执行。
 - 最终提交范围为 3 个生成器 PHP、2 个测试、1 个 benchmark fixture 和 4 个文档；逐项暂存后 `git diff --cached --check` 通过，`git diff --cached --name-only` 仅列出上述 10 个路径；无关未跟踪目录未暂存。
 
-### A6：提交及推送 — 待执行
+### A6：提交及推送 — PASS
+
+- 代码、测试及审查记录提交：`e4cd3756e295067296bcb733bd3f1778bdf92e9b`（`Fix generator edge cases and reuse biome samples`）。
+- 推送命令 `git push origin HEAD:refs/heads/perf/core-optimization` 成功，输出 `4c0d059..e4cd375 HEAD -> perf/core-optimization`。
+- 远端核对 `git ls-remote --exit-code origin refs/heads/perf/core-optimization` 返回 `e4cd3756e295067296bcb733bd3f1778bdf92e9b`，与提交时 HEAD 一致；工作分支无已跟踪改动。用户原有的无关未跟踪 `.opencode/skills/frontend-slides/`、`HANDOFF.md`、`docs/incore/`、`index.html`、`tools/bench_chunk.php` 保持未跟踪且未提交。
 
 ## Summary
 
-实现及离线验收完成；提交、正常推送和远端核对待执行。
+雪层冰面规则、Voronoi 父层取样完整性及有界 GenLayer 重叠复用已实现。PHP 7.3 lint、全量离线回归、固定样本 worker payload 哈希和多轮 A/B 结果均通过；提交 `e4cd3756e295067296bcb733bd3f1778bdf92e9b` 已正常推送到 `perf/core-optimization`，远端 ref 与 HEAD 相同。性能结论只适用于本地同步 worker 固定样本，目标服务器持续 chunks/s 尚未测；缺少用户截图对应 seed/坐标，不能声称视觉复现所有雪分布问题。工作区保留的无关未跟踪文件未纳入提交。
