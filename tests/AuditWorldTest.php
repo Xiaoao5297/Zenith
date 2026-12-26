@@ -176,6 +176,7 @@ class AuditWorldServer extends Server{
 class AuditWorldRider extends Player{
 	public $links = [];
 	public $sentChunks = [];
+	public $health = 20;
 
 	public function __construct(Level $level){
 		$this->setLevel($level);
@@ -216,6 +217,7 @@ class AuditWorldRider extends Player{
 }
 
 trait AuditWorldVehiclePhysics{
+	public $health = 10;
 	public function __construct(Level $level){
 		$this->setLevel($level);
 		$this->server = $level->getServer();

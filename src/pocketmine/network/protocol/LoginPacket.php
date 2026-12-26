@@ -19,6 +19,7 @@ class LoginPacket extends DataPacket{
 
 	public $skinName = null;
 	public $skin = null;
+	public $slim = false;
 
 	public function decode(){
 		$this->username = (string) $this->getString();

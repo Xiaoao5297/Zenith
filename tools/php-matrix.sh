@@ -40,7 +40,7 @@ for php_bin in "${versions[@]}"; do
 	fi
 
 	tmp_out=$(mktemp "${TMPDIR:-/tmp}/zenith-php-matrix.XXXXXX")
-	if "$php_bin" -d error_reporting=E_ALL -d display_errors=1 tests/run-tests.php >"$tmp_out" 2>&1; then
+	if "$php_bin" -d error_reporting=-1 -d display_errors=1 -d display_startup_errors=1 tests/run-tests.php >"$tmp_out" 2>&1; then
 		printf 'tests: PASS (%s)\n' "$(tail -n 1 "$tmp_out")"
 	else
 		printf 'tests: FAIL\n' >&2

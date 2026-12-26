@@ -57,6 +57,7 @@ class Installer{
 	];
 
 	private $defaultLang;
+	private $lang;
 
 	public function __construct(){
 		@mkdir(\pocketmine\DATA . "config", 0777, true);
