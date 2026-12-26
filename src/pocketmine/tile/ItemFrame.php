@@ -14,16 +14,17 @@ use pocketmine\nbt\NBT;
 class ItemFrame extends Spawnable{
 
 	public function __construct(FullChunk $chunk, CompoundTag $nbt){
-		if(!isset($nbt->Item)){
+		if(!isset($nbt->Item) or !$nbt->Item instanceof CompoundTag or !is_int($nbt->Item["id"]) or !is_int($nbt->Item["Count"]) or (isset($nbt->Item->Damage) and !is_int($nbt->Item["Damage"]))){
 			$nbt->Item = NBT::putItemHelper(Item::get(Item::AIR));
-			$nbt->Item->setName("Item");
 		}
+		$nbt->Item->setName("Item");
 
-		if(!isset($nbt->ItemRotation)){
+		if(!is_int($nbt["ItemRotation"])){
 			$nbt->ItemRotation = new ByteTag("ItemRotation", 0);
 		}
 
-		if(!isset($nbt->ItemDropChance)){
+		$dropChance = $nbt["ItemDropChance"];
+		if((!is_float($dropChance) and !is_int($dropChance)) or !is_finite($dropChance)){
 			$nbt->ItemDropChance = new FloatTag("ItemDropChance", 1.0);
 		}
 

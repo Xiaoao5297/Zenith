@@ -24,15 +24,33 @@ namespace pocketmine\metadata;
 use pocketmine\plugin\Plugin;
 
 abstract class MetadataValue{
-	/** @var \WeakRef<Plugin> */
+	/** @var object Reference with a get() method */
 	protected $owningPlugin;
 
 	protected function __construct(Plugin $owningPlugin){
-		$this->owningPlugin = new \WeakRef($owningPlugin);
+		if(class_exists(\WeakRef::class, false)){
+			$this->owningPlugin = new \WeakRef($owningPlugin);
+		}elseif(class_exists(\WeakReference::class, false)){
+			$this->owningPlugin = \WeakReference::create($owningPlugin);
+		}else{
+			// PHP 7.3 without a weakref extension: the manager clears store entries on disable.
+			$this->owningPlugin = new class($owningPlugin){
+				/** @var Plugin */
+				private $plugin;
+
+				public function __construct(Plugin $plugin){
+					$this->plugin = $plugin;
+				}
+
+				public function get() : Plugin{
+					return $this->plugin;
+				}
+			};
+		}
 	}
 
 	/**
-	 * @return Plugin
+	 * @return Plugin|null
 	 */
 	public function getOwningPlugin(){
 		return $this->owningPlugin->get();

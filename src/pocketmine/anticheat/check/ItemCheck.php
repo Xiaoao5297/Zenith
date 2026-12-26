@@ -24,6 +24,10 @@ namespace pocketmine\anticheat\check;
 
 use pocketmine\Player;
 use pocketmine\item\Item;
+use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\IntTag;
+use pocketmine\nbt\tag\ListTag;
+use pocketmine\nbt\tag\StringTag;
 
 /**
  * 非法物品检测：堆叠、32k、附魔、NBT、禁用物品。
@@ -33,14 +37,8 @@ use pocketmine\item\Item;
  */
 class ItemCheck extends Check{
 
-	/**
-	 * 重入守卫：punish 模式下 check() 内 removeItem 会触发 setItem →
-	 * onItemSet → check() 递归。第二层物品合法时会自然终止，但这里显式
-	 * 阻断递归，不依赖该隐式假设。
-	 *
-	 * @var bool
-	 */
-	private static $inCheck = false;
+	/** @var bool 只抑制重复上报，不能豁免重入期间的写入检查。 */
+	private $reporting = false;
 
 	/** @var array */
 	private static $MAX_STACK_SIZES = [
@@ -85,36 +83,35 @@ class ItemCheck extends Check{
 	public function clearPlayerData(string $playerName){
 	}
 
-	public function check(Player $player, Item $item){
-		if(!$this->enabled) return;
-		if($item->getId() === Item::AIR) return;
-		if(self::$inCheck) return;
-		self::$inCheck = true;
-		try{
-			$this->doCheck($player, $item);
-		}finally{
-			self::$inCheck = false;
+	/**
+	 * 返回是否允许写入/持有。事务预检只上报会阻止提交的物品，避免合法写入被检查两次。
+	 */
+	public function check(Player $player, Item $item, bool $preflight = false) : bool{
+		if(!$this->enabled or $item->getId() === Item::AIR or $item->getCount() <= 0){
+			return true;
 		}
-	}
 
-	private function doCheck(Player $player, Item $item){
+		if($preflight and !$this->shouldEnforce()){
+			return true;
+		}
 		$reason = $this->inspect($item);
-		if($reason === null){
-			$this->decay($player, 0.5);
-			return;
+		// 堆叠违规只上报；写入硬上限继续由库存层独立执行。
+		$allow = $reason === null || strpos($reason, "非法堆叠数量") === 0 || !$this->shouldEnforce();
+		if(($preflight and $allow) or $this->reporting){
+			return $allow;
 		}
 
-		$this->flag($player, $reason . " (" . $item->getName() . ")", 1.0);
-
-		// 仅在惩罚模式下移除非法物品。
-		// M3：堆叠数量类违规不做惩罚移除——/give 等插件命令会合法写入 count>64 的
-		// 堆叠（客户端注入路径已在 setItem 处被拒绝，到不了这里），punish 移除
-		// 会连带清掉玩家背包里的同 ID 合法物品（removeItem 按 equals 匹配）。
-		$isStackViolation = strpos($reason, "非法堆叠数量") === 0;
-		if($this->shouldEnforce() and !$isStackViolation){
-			$player->getInventory()->removeItem($item);
-			$player->sendMessage($this->antiCheat->getMessage("item-removed", ["item" => $item->getName()]));
+		$this->reporting = true;
+		try{
+			if($reason === null){
+				$this->decay($player, 0.5);
+			}else{
+				$this->flag($player, $reason . " (" . $item->getName() . ")", 1.0);
+			}
+		}finally{
+			$this->reporting = false;
 		}
+		return $allow;
 	}
 
 	private function inspect(Item $item) : ?string{
@@ -183,36 +180,24 @@ class ItemCheck extends Check{
 			return null;
 		}
 
-		if($nbt->hasTag("RepairCost") and $nbt->getInt("RepairCost") > 100){
-			return "异常修复费用: " . $nbt->getInt("RepairCost");
+		if(($nbt->RepairCost ?? null) instanceof IntTag and $nbt["RepairCost"] > 100){
+			return "异常修复费用: " . $nbt["RepairCost"];
 		}
 
-		if($nbt->hasTag("display")){
-			$display = $nbt->getCompoundTag("display");
-			if($display !== null and $display->hasTag("Name") and strlen($display->getString("Name")) > 100){
+		$display = $nbt->display ?? null;
+		if($display instanceof CompoundTag){
+			if(($display->Name ?? null) instanceof StringTag and strlen($display["Name"]) > 100){
 				return "异常物品名称长度";
 			}
-			if($display !== null and $display->hasTag("Lore")){
-				try{
-					$lore = $display->getListTag("Lore");
-					if($lore !== null and count($lore) > 10){
-						return "Lore行数过多: " . count($lore);
-					}
-				}catch(\Exception $e){
-					return "异常Lore数据";
-				}
+			$lore = $display->Lore ?? null;
+			if($lore instanceof ListTag and count($lore) > 10){
+				return "Lore行数过多: " . count($lore);
 			}
 		}
 
-		if($nbt->hasTag("AttributeModifiers")){
-			try{
-				$modifiers = $nbt->getListTag("AttributeModifiers");
-				if($modifiers !== null and count($modifiers) > 5){
-					return "属性修饰符过多: " . count($modifiers);
-				}
-			}catch(\Exception $e){
-				return "异常属性数据";
-			}
+		$modifiers = $nbt->AttributeModifiers ?? null;
+		if($modifiers instanceof ListTag and count($modifiers) > 5){
+			return "属性修饰符过多: " . count($modifiers);
 		}
 
 		return null;

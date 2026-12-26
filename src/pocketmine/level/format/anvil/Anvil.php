@@ -71,13 +71,14 @@ class Anvil extends McRegion{
 	}
 
 	public function requestChunkTask($x, $z){
+		$requestToken = func_num_args() > 2 ? func_get_arg(2) : null;
 		$chunk = $this->getChunk($x, $z, false);
 		if(!($chunk instanceof Chunk)){
 			throw new ChunkException("Invalid Chunk sent");
 		}
 
 		if($this->getServer()->asyncChunkRequest){
-			$task = new ChunkRequestTask($this->getLevel(), $chunk);
+			$task = new ChunkRequestTask($this->getLevel(), $chunk, $requestToken);
 			$this->getServer()->getScheduler()->scheduleAsyncTask($task);
 		}else{
 			$tiles = "";
@@ -110,7 +111,7 @@ class Anvil extends McRegion{
 				$extraData->getBuffer() .
 				$tiles;
 
-			$this->getLevel()->chunkRequestCallback($x, $z, $ordered, FullChunkDataPacket::ORDER_LAYERED);
+			$this->getLevel()->chunkRequestCallback($x, $z, $ordered, FullChunkDataPacket::ORDER_LAYERED, $requestToken);
 		}
 
 		return null;

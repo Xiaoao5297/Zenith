@@ -19,12 +19,7 @@
  *
 */
 
-/**
- * All the different object classes used in populators
- */
 namespace pocketmine\level\generator\object;
 
-
-abstract class Object{
-
-}
+// Keep the historical include path; PHP 7.3 reserves the class name Object.
+require_once __DIR__ . "/GenisysObject.php";

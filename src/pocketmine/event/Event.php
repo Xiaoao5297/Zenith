@@ -27,13 +27,14 @@ namespace pocketmine\event;
 abstract class Event{
 
 	/**
-	 * Any callable event must declare the static variable
+	 * Callable events must declare or inherit a handler list:
 	 *
 	 * public static $handlerList = null;
 	 * public static $eventPool = [];
 	 * public static $nextEvent = 0;
 	 *
-	 * Not doing so will deny the proper event initialization
+	 * Events sharing an inherited list still dispatch only to handlers registered
+	 * for their own class or one of its parents.
 	 */
 
 	protected $eventName = null;

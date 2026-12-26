@@ -35,6 +35,9 @@ class ByteArrayTag extends NamedTag{
 		$len = $nbt->getInt();
 		// 限制 ByteArray 大小防止 OOM 攻击
 		if($len < 0 or $len > 2097152){
+			if($nbt->isStrictDiskRead()){
+				throw new \UnexpectedValueException("Invalid NBT byte array length $len");
+			}
 			$len = 0;
 		}
 		$this->value = $nbt->get($len);

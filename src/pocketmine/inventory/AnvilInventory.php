@@ -92,18 +92,23 @@ class AnvilInventory extends ContainerInventory{
 			$this->restorePendingState();
 			return false;
 		}
-
-		$player->setExpLevel($level - $cost);
-		if($this->isSacrificeOperationMode($this->pendingMode)){
-			$this->applySacrificeOperationState();
-		}else{
-			$this->clearAll();
+		$inventory = $player->getInventory();
+		if(!InventoryDelivery::supports($inventory)){
+			return false;
 		}
-
-		$player->getInventory()->addItem($resultItem);
-		$this->resetPendingOperation();
-
-		return true;
+		$outputPlan = InventoryDelivery::prepare($inventory, $resultItem);
+		$inputChanges = $this->preparePendingInputs();
+		if($outputPlan === null || $inputChanges === null){
+			return false;
+		}
+		return InventoryDelivery::commit($outputPlan, $inputChanges, function(Item $leftover) use ($player){
+			$player->getLevel()->dropItem($this->getHolder()->add(0.5, 0.5, 0.5), $leftover);
+		}, function() use ($player, $level, $cost){
+			$player->setExpLevel($level - $cost);
+			$this->resetPendingOperation();
+			// 成功提交后服务端槽位已为空，仍需显式清掉客户端铁砧预览结果。
+			$this->sendPreviewResult(null);
+		});
 	}
 
 	function have_emoji($str){
@@ -394,19 +399,37 @@ class AnvilInventory extends ContainerInventory{
 		return true;
 	}
 
-	private function applySacrificeOperationState(){
+	private function preparePendingInputs() : ?array{
+		$currentTarget = $this->getItem(self::TARGET);
 		$sacrifice = $this->pendingSacrificeSnapshot instanceof Item ? clone $this->pendingSacrificeSnapshot : null;
-		$consume = max(1, $this->pendingSacrificeCount);
-
-		$this->clear(self::TARGET);
-		$this->sendPreviewResult(null);
-
-		if($sacrifice instanceof Item and $sacrifice->getId() !== Item::AIR and $sacrifice->getCount() > $consume){
-			$sacrifice->setCount($sacrifice->getCount() - $consume);
-			$this->setItem(self::SACRIFICE, $sacrifice);
-		}else{
-			$this->clear(self::SACRIFICE);
+		$currentSacrifice = $this->getItem(self::SACRIFICE);
+		if(!($this->pendingTargetSnapshot instanceof Item) or !($sacrifice instanceof Item)
+			or !$currentTarget->deepEquals($this->pendingTargetSnapshot, true, true, true)
+			or !$currentSacrifice->deepEquals($sacrifice, true, true, true)){
+			return null;
 		}
+		$consume = max(1, $this->pendingSacrificeCount);
+		$target = Item::get(Item::AIR, null, 0);
+		$nextSacrifice = Item::get(Item::AIR, null, 0);
+		if($sacrifice instanceof Item and $sacrifice->getId() !== Item::AIR and $sacrifice->getCount() > $consume){
+			$nextSacrifice = clone $sacrifice;
+			$nextSacrifice->setCount($sacrifice->getCount() - $consume);
+		}
+
+		$changes = [];
+		foreach([self::TARGET => $target, self::SACRIFICE => $nextSacrifice, self::RESULT => Item::get(Item::AIR, null, 0)] as $slot => $item){
+			$current = $this->getItem($slot);
+			if($current->deepEquals($item, true, true, true)){
+				continue;
+			}
+			$snapshot = $this->snapshotTransactionSlot($slot, $current, $item);
+			if($snapshot === null or ($change = $this->prepareTransactionSlot($snapshot, $item)) === null
+				or !$this->validateTransactionItem($slot, $change["item"])){
+				return null;
+			}
+			$changes[] = $change;
+		}
+		return $changes;
 	}
 
 	private function restorePendingState(){

@@ -120,6 +120,7 @@ use pocketmine\tile\Sign;
 use pocketmine\tile\Skull;
 use pocketmine\tile\Tile;
 use pocketmine\utils\Binary;
+use pocketmine\utils\ChunkException;
 use pocketmine\utils\Color;
 use pocketmine\utils\Config;
 use pocketmine\utils\ConfigGroup;
@@ -225,6 +226,9 @@ class Server{
 
 	/** @var Server */
 	private static $instance = null;
+
+	/** @var string[] Player data that could not be read; never save defaults over it. */
+	private $unreadablePlayerData = [];
 
 	/** @var \Threaded */
 	private static $sleeper = null;
@@ -661,7 +665,7 @@ class Server{
 				$content = @file_get_contents($resourceRoot . $name);
 			}
 			if(is_string($content)){
-				@file_put_contents($path, $content);
+				$this->writePersistentFile($path, $content);
 				if($name === "server.yml"){
 					// 刚复制出的 server.yml 自带默认 settings.language，丢掉复制前算出的
 					// 语言缓存，让本次启动后续的模板按新文件里的语言选择目录。
@@ -858,11 +862,40 @@ class Server{
 	 * @param string $path
 	 */
 	private function saveCoreConfigPreservingComments(Config $config, $path) : void{
+		if($config->getLoadError() !== null){
+			throw new \RuntimeException($config->getLoadError());
+		}
+		if($this->scheduler !== null){
+			$this->scheduler->waitForFileWrites($path);
+		}
 		$content = @file_get_contents($path);
 		if(is_string($content)){
-			@file_put_contents($path, $this->writeAdvancedConfigDataPreservingComments($content, $config->getAll()));
-		}else{
-			$config->save(false);
+			$this->writePersistentFile($path, $this->writeAdvancedConfigDataPreservingComments($content, $config->getAll()));
+		}elseif(file_exists($path) or is_link($path) or !$config->save(false)){
+			throw new \RuntimeException("Could not save config " . $path);
+		}
+	}
+
+	/** Submit an asynchronous write, or publish synchronously after earlier writes to the same file. */
+	public function writePersistentFile(string $path, $contents, bool $async = false) : void{
+		if($async and is_string($contents) and $this->scheduler !== null and !$this->hasStopped){
+			$this->scheduler->scheduleAsyncTask(new FileWriteTask($path, $contents));
+			return;
+		}
+		if($this->scheduler !== null){
+			$this->scheduler->waitForFileWrites($path);
+		}
+		$error = null;
+		try{
+			Utils::atomicWriteFile($path, $contents, $error);
+		}catch(\Throwable $e){
+			$error = "exception: " . $e->getMessage();
+		}
+		if($this->scheduler !== null){
+			$this->scheduler->recordFileWriteResult($path, $error);
+		}
+		if($error !== null){
+			throw new \RuntimeException("Could not save " . $path . ": " . $error);
 		}
 	}
 
@@ -1311,19 +1344,24 @@ class Server{
 			$this->logger->warning("[Security] 拒绝非法玩家名读取: " . preg_replace('/[^A-Za-z0-9_\-\.]/', '?', strval($name)));
 			$name = "invalid_" . substr(sha1(strval($name)), 0, 10);
 		}
-		$path = $this->getDataPath() . "players/";
-		if(file_exists($path . "$name.dat")){
+		$playerDir = $this->getDataPath() . "players/";
+		$dataFile = $playerDir . $name . ".dat";
+		$legacyFile = $playerDir . $name . ".yml";
+		if($this->scheduler !== null){
+			$this->scheduler->waitForFileWrites($dataFile);
+		}
+		$hasData = file_exists($dataFile) || is_link($dataFile);
+		if($hasData){
 			try{
-				$nbt = new NBT(NBT::BIG_ENDIAN);
-				$nbt->readCompressed(file_get_contents($path . "$name.dat"));
-
-				return $nbt->getData();
-			}catch(\Throwable $e){ //zlib decode error / corrupt data
-				rename($path . "$name.dat", $path . "$name.dat.bak");
-				$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerCorrupted", [$name]));
+				$data = $this->readPlayerDataFile($dataFile);
+				unset($this->unreadablePlayerData[$dataFile]);
+				return $data;
+			}catch(\Throwable $e){
+				$this->unreadablePlayerData[$dataFile] = $e->getMessage();
+				$this->logger->error("Could not load " . $dataFile . "; original retained, saves disabled for this player: " . $e->getMessage());
 			}
 		}else{
-			$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerNotFound", [$name]));
+			unset($this->unreadablePlayerData[$dataFile]);
 		}
 		$spawn = $this->getDefaultLevel()->getSafeSpawn();
 		$nbt = new CompoundTag("", [
@@ -1369,88 +1407,178 @@ class Server{
 		$nbt->Motion->setTagType(NBT::TAG_Double);
 		$nbt->Rotation->setTagType(NBT::TAG_Float);
 
-		if(file_exists($path . "$name.yml")){ //Importing old PocketMine-MP files
-			$data = new Config($path . "$name.yml", Config::YAML, []);
-			$nbt["playerGameType"] = (int) $data->get("gamemode");
-			$nbt["Level"] = $data->get("position")["level"];
-			$nbt["Pos"][0] = $data->get("position")["x"];
-			$nbt["Pos"][1] = $data->get("position")["y"];
-			$nbt["Pos"][2] = $data->get("position")["z"];
-			$nbt["SpawnLevel"] = $data->get("spawn")["level"];
-			$nbt["SpawnX"] = (int) $data->get("spawn")["x"];
-			$nbt["SpawnY"] = (int) $data->get("spawn")["y"];
-			$nbt["SpawnZ"] = (int) $data->get("spawn")["z"];
-			$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerOld", [$name]));
-			foreach($data->get("inventory") as $slot => $item){
-				if(count($item) === 3){
-					$nbt->Inventory[$slot + 9] = new CompoundTag("", [
-						new ShortTag("id", $item[0]),
-						new ShortTag("Damage", $item[1]),
-						new ByteTag("Count", $item[2]),
-						new ByteTag("Slot", $slot + 9),
-						new ByteTag("TrueSlot", $slot + 9)
-					]);
-				}
-			}
-			foreach($data->get("hotbar") as $slot => $itemSlot){
-				if(isset($nbt->Inventory[$itemSlot + 9])){
-					$item = $nbt->Inventory[$itemSlot + 9];
-					$nbt->Inventory[$slot] = new CompoundTag("", [
-						new ShortTag("id", $item["id"]),
-						new ShortTag("Damage", $item["Damage"]),
-						new ByteTag("Count", $item["Count"]),
-						new ByteTag("Slot", $slot),
-						new ByteTag("TrueSlot", $item["TrueSlot"])
-					]);
-				}
-			}
-			foreach($data->get("armor") as $slot => $item){
-				if(count($item) === 2){
-					$nbt->Inventory[$slot + 100] = new CompoundTag("", [
-						new ShortTag("id", $item[0]),
-						new ShortTag("Damage", $item[1]),
-						new ByteTag("Count", 1),
-						new ByteTag("Slot", $slot + 100)
-					]);
-				}
-			}
-			foreach($data->get("achievements") as $achievement => $status){
-				$nbt->Achievements[$achievement] = new ByteTag($achievement, $status == true ? 1 : 0);
-			}
-			unlink($path . "$name.yml");
+		if($hasData){
+			return $nbt;
 		}
-		$this->saveOfflinePlayerData($name, $nbt);
-
+		if(file_exists($legacyFile) or is_link($legacyFile)){
+			try{
+				$this->importLegacyPlayerData($legacyFile, $nbt);
+			}catch(\Throwable $e){
+				$this->unreadablePlayerData[$dataFile] = $e->getMessage();
+				$this->logger->error("Could not import $legacyFile; original retained, saves disabled for this player: " . $e->getMessage());
+				return $nbt;
+			}
+			$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerOld", [$name]));
+			try{
+				$nbt = $this->publishLegacyPlayerMigration($legacyFile, $dataFile, $name, $nbt);
+			}catch(\Throwable $e){
+				$this->unreadablePlayerData[$dataFile] = $e->getMessage();
+				$this->logger->warning("Player data migration failed; retained $legacyFile: " . $e->getMessage());
+				return $nbt;
+			}
+		}else{
+			$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerNotFound", [$name]));
+			$this->saveOfflinePlayerData($name, $nbt);
+		}
 		return $nbt;
+	}
 
+	private function readPlayerDataFile(string $path) : CompoundTag{
+		$nbt = new NBT(NBT::BIG_ENDIAN);
+		$nbt->readCompressedFile($path, NBT::MAX_PLAYER_NBT_BYTES);
+		$data = $nbt->getData();
+		if(!($data instanceof CompoundTag)){
+			throw new \UnexpectedValueException("Expected a compound root tag");
+		}
+		return $data;
+	}
+
+	private function importLegacyPlayerData(string $path, CompoundTag $nbt) : void{
+		if(!is_file($path)){
+			throw new \UnexpectedValueException("Expected a YAML file");
+		}
+		$data = new Config($path, Config::YAML);
+		$position = $data->get("position");
+		$spawn = $data->get("spawn", null);
+		if($data->getLoadError() !== null){
+			throw new \UnexpectedValueException($data->getLoadError());
+		}
+		foreach(["position" => &$position, "spawn" => &$spawn] as $field => &$location){
+			if($field === "spawn" and $location === null){
+				$location = $position;
+			}
+			if(is_array($location) and !array_key_exists("y", $location) and array_key_exists(1, $location)){
+				$location["y"] = $location[1];
+			}
+			if(!is_array($location) or !is_string($location["level"] ?? null) or
+				!is_numeric($location["x"] ?? null) or !is_numeric($location["y"] ?? null) or !is_numeric($location["z"] ?? null)){
+				throw new \UnexpectedValueException("Invalid legacy player position or spawn");
+			}
+		}
+		unset($location);
+		$nbt["playerGameType"] = (int) $data->get("gamemode", $nbt["playerGameType"]);
+		$nbt["Level"] = $position["level"];
+		$nbt->Pos[0] = new DoubleTag("", (float) $position["x"]);
+		$nbt->Pos[1] = new DoubleTag("", (float) $position["y"]);
+		$nbt->Pos[2] = new DoubleTag("", (float) $position["z"]);
+		if($data->get("spawn", null) !== null){
+			$nbt->SpawnLevel = new StringTag("SpawnLevel", $spawn["level"]);
+			$nbt->SpawnX = new IntTag("SpawnX", (int) $spawn["x"]);
+			$nbt->SpawnY = new IntTag("SpawnY", (int) $spawn["y"]);
+			$nbt->SpawnZ = new IntTag("SpawnZ", (int) $spawn["z"]);
+		}
+		foreach(["inventory", "hotbar", "armor", "achievements"] as $key){
+			if(!is_array($data->get($key, []))){
+				throw new \UnexpectedValueException("Invalid legacy player $key");
+			}
+		}
+		foreach($data->get("inventory", []) as $slot => $item){
+			if(is_array($item) and count($item) === 3 and is_numeric($slot)){
+				$nbt->Inventory[$slot + 9] = new CompoundTag("", [
+					new ShortTag("id", $item[0]),
+					new ShortTag("Damage", $item[1]),
+					new ByteTag("Count", $item[2]),
+					new ByteTag("Slot", $slot + 9),
+					new ByteTag("TrueSlot", $slot + 9)
+				]);
+			}
+		}
+		foreach($data->get("hotbar", []) as $slot => $itemSlot){
+			if(is_numeric($slot) and is_numeric($itemSlot) and isset($nbt->Inventory[$itemSlot + 9])){
+				$item = $nbt->Inventory[$itemSlot + 9];
+				$nbt->Inventory[$slot] = new CompoundTag("", [
+					new ShortTag("id", $item["id"]),
+					new ShortTag("Damage", $item["Damage"]),
+					new ByteTag("Count", $item["Count"]),
+					new ByteTag("Slot", $slot),
+					new ByteTag("TrueSlot", $item["TrueSlot"])
+				]);
+			}
+		}
+		foreach($data->get("armor", []) as $slot => $item){
+			if(is_array($item) and count($item) === 2 and is_numeric($slot)){
+				$nbt->Inventory[$slot + 100] = new CompoundTag("", [
+					new ShortTag("id", $item[0]),
+					new ShortTag("Damage", $item[1]),
+					new ByteTag("Count", 1),
+					new ByteTag("Slot", $slot + 100)
+				]);
+			}
+		}
+		foreach($data->get("achievements", []) as $achievement => $status){
+			$nbt->Achievements[$achievement] = new ByteTag($achievement, $status == true ? 1 : 0);
+		}
+	}
+
+	private function publishLegacyPlayerMigration(string $legacyFile, string $dataFile, string $name, CompoundTag $nbt) : CompoundTag{
+		if(file_exists($dataFile) or is_link($dataFile)){
+			throw new \RuntimeException("Refusing to overwrite an existing player data target " . $dataFile);
+		}
+		$buffer = new NBT(NBT::BIG_ENDIAN);
+		$buffer->setData($nbt);
+		$this->writePersistentFile($dataFile, $buffer->writeCompressed(ZLIB_ENCODING_GZIP, 7, NBT::MAX_PLAYER_NBT_BYTES));
+		$verified = $this->readPlayerDataFile($dataFile);
+		$archive = $legacyFile . ".old";
+		for($suffix = 1; file_exists($archive) or is_link($archive); ++$suffix){
+			$archive = $legacyFile . ".old." . $suffix;
+		}
+		if(@rename($legacyFile, $archive)){
+			$this->logger->notice("Archived legacy player data as $archive");
+		}else{
+			$this->logger->warning("Imported $dataFile but could not archive $legacyFile; source retained");
+		}
+		return $verified;
+	}
+
+	/** Resolve only the built-in missing default-world legacy fallback; all explicit requests stay explicit. */
+	public static function resolveLevelProviderName(string $requested, bool $providerAvailable, bool $allowMissingDefaultFallback, bool $worldPathExists) : ?string{
+		$name = strtolower(trim($requested));
+		if($name === "leveldb" and !$providerAvailable){
+			return ($allowMissingDefaultFallback and !$worldPathExists) ? "mcregion" : null;
+		}
+		return $providerAvailable ? $name : null;
 	}
 
 	/**
 	 * @param string   $name
 	 * @param CompoundTag $nbtTag
 	 * @param bool     $async
+	 * @return bool Whether the save succeeded or was accepted for asynchronous writing
 	 */
 	public function saveOfflinePlayerData($name, CompoundTag $nbtTag, $async = false){
 		if(!\pocketmine\utils\Utils::isValidPlayerName(strtolower(strval($name)))){
 			$this->logger->warning("[Security] 拒绝非法玩家名保存: " . preg_replace('/[^A-Za-z0-9_\-\.]/', '?', strval($name)));
-			return;
+			return false;
 		}
 		$nbt = new NBT(NBT::BIG_ENDIAN);
+		$dataFile = $this->getDataPath() . "players/" . strtolower($name) . ".dat";
 		try{
-			$nbt->setData($nbtTag);
-
-			$buffer = $nbt->writeCompressed();
-			$dataFile = $this->getDataPath() . "players/" . strtolower($name) . ".dat";
-			if($async){
-				$this->getScheduler()->scheduleAsyncTask(new FileWriteTask($dataFile, $buffer));
-			}else{
-				\pocketmine\utils\Utils::atomicWriteFile($dataFile, $buffer);
+			if(isset($this->unreadablePlayerData[$dataFile])){
+				throw new \RuntimeException("Original player data is unreadable; refusing to overwrite " . $dataFile);
 			}
+			$nbt->setData($nbtTag);
+			$this->writePersistentFile($dataFile, $nbt->writeCompressed(ZLIB_ENCODING_GZIP, 7, NBT::MAX_PLAYER_NBT_BYTES), $async);
+			return true;
 		}catch(\Throwable $e){
+			if($this->scheduler !== null){
+				$this->scheduler->waitForFileWrites($dataFile);
+				$this->scheduler->recordFileWriteResult($dataFile, $e->getMessage());
+			}
 			$this->logger->critical($this->getLanguage()->translateString("pocketmine.data.saveError", [$name, $e->getMessage()]));
 			if(\pocketmine\DEBUG > 1 and $this->logger instanceof MainLogger){
 				$this->logger->logException($e);
 			}
+			return false;
 		}
 	}
 
@@ -1644,7 +1772,11 @@ class Server{
 		$provider = LevelProviderManager::getProvider($path);
 
 		if($provider === null){
-			$this->logger->error($this->getLanguage()->translateString("pocketmine.level.loadError", [$name, "Unknown provider"]));
+			$reason = "Unknown provider";
+			if(LevelDB::isValid($path)){
+				$reason = LevelDB::hasBedrockLevelDB() ? "LevelDB provider is not registered" : "Optional Bedrock LevelDB extension with zlib support is unavailable";
+			}
+			$this->logger->error($this->getLanguage()->translateString("pocketmine.level.loadError", [$name, $reason]));
 
 			return false;
 		}
@@ -1685,8 +1817,13 @@ class Server{
 	 *
 	 * @return bool
 	 */
-	public function generateLevel($name, $seed = null, $generator = null, $options = []){
-		if(trim($name) === "" or !\pocketmine\utils\Utils::isValidLevelName($name) or $this->isLevelGenerated($name)){
+	public function generateLevel($name, $seed = null, $generator = null, $options = [], bool $allowLegacyDefaultFallback = false){
+		if(trim($name) === "" or !\pocketmine\utils\Utils::isValidLevelName($name)){
+			return false;
+		}
+		$path = $this->getDataPath() . "worlds/" . $name . "/";
+		if($this->isLevelGenerated($name) or file_exists($path) or is_link($path)){
+			$this->logger->warning("Refusing to generate world $name into an existing or unreadable path");
 			return false;
 		}
 
@@ -1700,14 +1837,21 @@ class Server{
 			$generator = Generator::getGenerator($this->getLevelType());
 		}
 
-		if(($provider = LevelProviderManager::getProviderByName($providerName = $this->getProperty("level-settings.default-format", "mcregion"))) === null){
-			$provider = LevelProviderManager::getProviderByName($providerName = "mcregion");
+		$requestedProvider = $this->getProperty("level-settings.default-format", "mcregion");
+		$providerName = self::resolveLevelProviderName((string) $requestedProvider,
+			LevelProviderManager::getProviderByName((string) $requestedProvider) !== null,
+			$allowLegacyDefaultFallback and $name === $this->getConfigString("level-name", "world"), file_exists($path) or is_link($path));
+		if($providerName === null or ($provider = LevelProviderManager::getProviderByName($providerName)) === null){
+			$this->logger->error("Cannot generate $name with requested format " . (string) $requestedProvider . "; provider unavailable or world path already exists");
+			return false;
+		}
+		if(strtolower(trim((string) $requestedProvider)) === "leveldb" and $providerName === "mcregion"){
+			$this->logger->warning("Legacy LevelDB default selected for missing startup world $name; creating a new McRegion world. Existing worlds and explicit generateLevel() calls are not converted.");
 		}
 
 		try{
-			$path = $this->getDataPath() . "worlds/" . $name . "/";
 			/** @var \pocketmine\level\format\LevelProvider $provider */
-			$provider::generate($path, $name, $seed, $generator, $options);
+				$provider::generate($path, $name, $seed, $generator, $options);
 
 			$level = new Level($this, $name, $path, $provider);
 			$this->levels[$level->getId()] = $level;
@@ -1766,7 +1910,7 @@ class Server{
 		$path = $this->getDataPath() . "worlds/" . $name . "/";
 		if(!($this->getLevelByName($name) instanceof Level)){
 
-			if(LevelProviderManager::getProvider($path) === null){
+			if(LevelProviderManager::getProvider($path) === null and !LevelDB::isValid($path)){
 				return false;
 			}
 			/*if(file_exists($path)){
@@ -2024,6 +2168,10 @@ class Server{
 		return self::$instance;
 	}
 
+	public static function getInstanceOrNull() : ?Server{
+		return self::$instance;
+	}
+
 	public static function microSleep(int $microseconds){
 		Server::$sleeper->synchronized(function(int $ms){
 			Server::$sleeper->wait($ms);
@@ -2250,7 +2398,7 @@ class Server{
 				if(is_string($content)){
 					$replaced = str_replace('language: "' . $nowLang . '"', 'language: "' . $defaultLang . '"', $content);
 					if($replaced !== $content){
-						@file_put_contents($serverYml, $replaced);
+						$this->writePersistentFile($serverYml, $replaced);
 						$configEntries["server.yml"]["config"]->reload();
 						unset($this->propertyCache["settings.language"]);
 					}
@@ -2438,12 +2586,10 @@ class Server{
 
 			LevelProviderManager::addProvider($this, Anvil::class);
 			LevelProviderManager::addProvider($this, McRegion::class);
-			/*
-			if(extension_loaded("leveldb")){
+			if(LevelDB::hasBedrockLevelDB()){
 				$this->logger->notice("启用LevelDB支持...");
 				LevelProviderManager::addProvider($this, LevelDB::class);
 			}
-			*/
 
 
 			Generator::addGenerator(Flat::class, "flat");
@@ -2487,7 +2633,7 @@ class Server{
 					}elseif(PHP_INT_SIZE === 8){
 						$seed = (int) $seed;
 					}
-					$this->generateLevel($default, $seed === 0 ? time() : $seed);
+					$this->generateLevel($default, $seed === 0 ? time() : $seed, null, [], true);
 				}
 
 				$this->setDefaultLevel($this->getLevelByName($default));
@@ -2967,63 +3113,97 @@ private function lookupAddress($address) {
 		}
 
 		try{
-			if(!$this->isRunning()){
-				$this->sendUsage(SendUsageTask::TYPE_CLOSE);
-			}
-
+			$sendUsage = !$this->isRunning();
 			$this->hasStopped = true;
-
 			$this->shutdown();
+			if($sendUsage and $this->scheduler !== null){
+				$this->runShutdownStep("send usage", function(){
+					$this->sendUsage(SendUsageTask::TYPE_CLOSE);
+				});
+			}
 			if($this->rcon instanceof RCON){
-				$this->rcon->stop();
+				$this->runShutdownStep("stop RCON", function(){
+					$this->rcon->stop();
+				});
 			}
 
-			if($this->getProperty("network.upnp-forwarding", false) === true){
-				$this->logger->info("[UPnP] Removing port forward...");
-				UPnP::RemovePortForward($this->getPort());
-			}
+			$this->runShutdownStep("remove port forward", function(){
+				if($this->config !== null and $this->getProperty("network.upnp-forwarding", false) === true){
+					$this->logger->info("[UPnP] Removing port forward...");
+					UPnP::RemovePortForward($this->getPort());
+				}
+			});
 
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.forceShutdown", [$this->getName()]));
-			$this->pluginManager->disablePlugins();
+			if($this->pluginManager !== null){
+				$this->runShutdownStep("disable plugins", function(){
+					$this->pluginManager->disablePlugins();
+				});
+			}
 
 			foreach($this->players as $player){
-				$player->close($player->getLeaveMessage(), $this->getProperty("settings.shutdown-message", "服务器已关闭"));
+				$this->runShutdownStep("close player " . $player->getName(), function() use ($player){
+					$player->close($player->getLeaveMessage(), $this->getProperty("settings.shutdown-message", "服务器已关闭"));
+				});
 			}
 
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.unloadLevels"));
 			foreach($this->getLevels() as $level){
-				$this->unloadLevel($level, true);
+				$this->runShutdownStep("unload level " . $level->getFolderName(), function() use ($level){
+					if(!$this->unloadLevel($level, true)){
+						throw new \RuntimeException("Level could not be unloaded");
+					}
+				});
 			}
 
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.removeEventHandlers"));
 			HandlerList::unregisterAll();
-
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.endProcesses"));
-			$this->scheduler->cancelAllTasks();
-			$this->scheduler->mainThreadHeartbeat(PHP_INT_MAX);
-
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.saveConfig"));
-			$this->properties->save();
-
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.closeConsole"));
-			$this->console->shutdown();
-			$this->console->notify();
-
-			$this->getLogger()->debug($this->getLanguage()->translateString("pocketmine.server.debug.stopNetworkInterfaces"));
-			foreach($this->network->getInterfaces() as $interface){
-				$interface->shutdown();
-				$this->network->unregisterInterface($interface);
+		}finally{
+			if($this->scheduler !== null){
+				$this->scheduler->cancelNonFileAsyncTasks();
 			}
-
-			//$this->memoryManager->doObjectCleanup();
-
-			gc_collect_cycles();
-		}catch(\Throwable $e){
-			$this->logger->logException($e);
-			$this->logger->emergency("Crashed while crashing, killing process");
-			@kill(getmypid());
+			if($this->properties !== null){
+				$this->runShutdownStep("save server properties", function(){
+					if(!$this->properties->save()){
+						throw new \RuntimeException("Server properties not saved");
+					}
+				});
+			}
+			if($this->scheduler !== null){
+				$this->runShutdownStep("finish file writes", function(){
+					foreach($this->scheduler->drainFileWrites() as $path => $error){
+						$this->logger->error("Unsaved at shutdown: $path ($error)");
+					}
+				});
+				$this->runShutdownStep("cancel remaining tasks", function(){
+					$this->scheduler->cancelAllTasks();
+				});
+			}
 		}
 
+		if($this->console !== null){
+			$this->runShutdownStep("close console", function(){
+				$this->console->shutdown();
+				$this->console->notify();
+			});
+		}
+		if($this->network !== null){
+			foreach($this->network->getInterfaces() as $interface){
+				$this->runShutdownStep("stop network interface", function() use ($interface){
+					$interface->shutdown();
+					$this->network->unregisterInterface($interface);
+				});
+			}
+		}
+		gc_collect_cycles();
+	}
+
+	private function runShutdownStep(string $step, callable $action) : void{
+		try{
+			$action();
+		}catch(\Throwable $e){
+			$this->logger->error("Shutdown: could not $step: " . $e->getMessage());
+			if($this->logger instanceof MainLogger){
+				$this->logger->logException($e);
+			}
+		}
 	}
 
 	public function getQueryInformation(){
@@ -3408,18 +3588,25 @@ private function lookupAddress($address) {
 	public function doAutoSave(){
 		if($this->getAutoSave()){
 			Timings::$worldSaveTimer->startTiming();
-			foreach($this->players as $index => $player){
-				if($player->isOnline()){
-					$player->save(true);
-				}elseif(!$player->isConnected()){
-					$this->removePlayer($player);
+			try{
+				foreach($this->players as $index => $player){
+					if($player->isOnline()){
+						$player->save(true);
+					}elseif(!$player->isConnected()){
+						$this->removePlayer($player);
+					}
 				}
-			}
 
-			foreach($this->getLevels() as $level){
-				$level->save(false);
+				foreach($this->getLevels() as $level){
+					try{
+						$level->save(false);
+					}catch(LevelException | ChunkException | \UnexpectedValueException $e){
+						$this->logger->error("Could not autosave " . $level->getFolderName() . ": " . $e->getMessage());
+					}
+				}
+			}finally{
+				Timings::$worldSaveTimer->stopTiming();
 			}
-			Timings::$worldSaveTimer->stopTiming();
 		}
 	}
 
@@ -3779,12 +3966,7 @@ private function lookupAddress($address) {
 		}
 		if($this->advancedConfig instanceof Config){
 			$path = $this->getConfigFile("genisys.yml");
-			$content = file_get_contents($path);
-			if(is_string($content)){
-				file_put_contents($path, $this->writeAdvancedConfigDataPreservingComments($content, $this->advancedConfig->getAll()));
-			}else{
-				$this->advancedConfig->save(false);
-			}
+			$this->saveCoreConfigPreservingComments($this->advancedConfig, $path);
 		}
 	}
 

@@ -43,14 +43,19 @@ class SimplexNoiseGenerator extends BasePerlinNoiseGenerator{
 		[2, 1, 0, 3], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [3, 1, 0, 2], [0, 0, 0, 0], [3, 2, 0, 1], [3, 2, 1, 0]
 	];
 
-	protected static float $offset_w;
-	private static ?SimplexNoiseGenerator $instance;
+	/** @var float */
+	protected static $offset_w = 0.0;
+	/** @var SimplexNoiseGenerator|null */
+	private static $instance = null;
 
 	/**
 	 * @return SimplexNoiseGenerator
 	 */
 	public static function getInstance() : SimplexNoiseGenerator{
-		return self::$instance ??= new SimplexNoiseGenerator();
+		if(self::$instance === null){
+			self::$instance = new SimplexNoiseGenerator();
+		}
+		return self::$instance;
 	}
 
 	/**
@@ -293,7 +298,7 @@ class SimplexNoiseGenerator extends BasePerlinNoiseGenerator{
 		$jj = $j & 255;
 		$kk = $k & 255;
 		$gi0 = $this->perm[$ii + $this->perm[$jj + $this->perm[$kk]]] % 12;
-		$gi1 = $this->perm[$ii + $i1 + $this->perm[$jj + $$j1 + $this->perm[$kk + $k1]]] % 12;
+		$gi1 = $this->perm[$ii + $i1 + $this->perm[$jj + $j1 + $this->perm[$kk + $k1]]] % 12;
 		$gi2 = $this->perm[$ii + $i2 + $this->perm[$jj + $j2 + $this->perm[$kk + $k2]]] % 12;
 		$gi3 = $this->perm[$ii + 1 + $this->perm[$jj + 1 + $this->perm[$kk + 1]]] % 12;
 

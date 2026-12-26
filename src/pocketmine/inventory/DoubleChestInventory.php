@@ -44,6 +44,11 @@ class DoubleChestInventory extends ChestInventory implements InventoryHolder{
 		return $index < $this->left->getSize() ? $this->left->clear($index) : $this->right->clear($index - $this->right->getSize());
 	}
 
+	/** @internal Resolve the same physical slot as the existing getItem()/setItem() methods. */
+	final public function resolveTransactionSlot(int $index) : array{
+		return $index < $this->left->getSize() ? [$this->left, $index] : [$this->right, $index - $this->right->getSize()];
+	}
+
 	public function getContents(){
 		$contents = [];
 		for($i = 0; $i < $this->getSize(); ++$i){

@@ -46,7 +46,7 @@ class SimpleChunkManager implements ChunkManager{
 	}
 
 	/**
-	 * Gets the raw block id.
+	 * Gets the raw block ID. Raw block access reads 0 and ignores writes outside Y=0..127.
 	 *
 	 * @param int $x
 	 * @param int $y
@@ -55,8 +55,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @return int 0-255
 	 */
 	public function getBlockIdAt(int $x, int $y, int $z) : int{
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			return $chunk->getBlockId($x & 0xf, $y & 0x7f, $z & 0xf);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			return $chunk->getBlockId($x & 0xf, $y, $z & 0xf);
 		}
 		return 0;
 	}
@@ -70,8 +70,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @param int $id 0-255
 	 */
 	public function setBlockIdAt(int $x, int $y, int $z, int $id){
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			$chunk->setBlockId($x & 0xf, $y & 0x7f, $z & 0xf, $id);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			$chunk->setBlockId($x & 0xf, $y, $z & 0xf, $id);
 		}
 	}
 
@@ -85,8 +85,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @return int 0-15
 	 */
 	public function getBlockDataAt(int $x, int $y, int $z) : int{
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			return $chunk->getBlockData($x & 0xf, $y & 0x7f, $z & 0xf);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			return $chunk->getBlockData($x & 0xf, $y, $z & 0xf);
 		}
 		return 0;
 	}
@@ -100,8 +100,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @param int $data 0-15
 	 */
 	public function setBlockDataAt(int $x, int $y, int $z, int $data){
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			$chunk->setBlockData($x & 0xf, $y & 0x7f, $z & 0xf, $data);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			$chunk->setBlockData($x & 0xf, $y, $z & 0xf, $data);
 		}
 	}
 
@@ -115,8 +115,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @return int 0-15
 	 */
 	public function getBlockLightAt($x, $y, $z){
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			return $chunk->getBlockLight($x & 0x0f, $y & 0x7f, $z & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			return $chunk->getBlockLight($x & 0x0f, (int) $y, $z & 0x0f);
 		}
 		return 0;
 	}
@@ -130,8 +130,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @param int $level 0-15
 	 */
 	public function setBlockLightAt($x, $y, $z, $level){
-		if($chunk = $this->getChunk($x >> 4, $z >> 4)){
-			$chunk->setBlockLight($x & 0x0f, $y & 0x7f, $z & 0x0f, $level & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
+			$chunk->setBlockLight($x & 0x0f, (int) $y, $z & 0x0f, $level & 0x0f);
 		}
 	}
 
@@ -143,6 +143,9 @@ class SimpleChunkManager implements ChunkManager{
 	 * @param $z
 	 */
 	public function updateBlockLight($x, $y, $z){
+		if($y < 0 or $y >= 128){
+			return;
+		}
 		$lightPropagationQueue = new \SplQueue();
 		$lightRemovalQueue = new \SplQueue();
 		$visited = [];
@@ -215,6 +218,9 @@ class SimpleChunkManager implements ChunkManager{
 	}
 
 	private function computeSpreadBlockLight($x, $y, $z, $currentLight, \SplQueue $queue, array &$visited){
+		if($y < 0 or $y >= 128){
+			return;
+		}
 		$current = $this->getBlockLightAt($x, $y, $z);
 
 		if($current < $currentLight){

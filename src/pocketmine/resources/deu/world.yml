@@ -29,9 +29,8 @@ anti-xray:
 
 level-settings:
  #Default format used when creating a world
- default-format: leveldb
- #Convert non-default formats to the default one on load
- #Note: this is not implemented yet
+ default-format: mcregion
+  #Reserved legacy option; currently ignored and does not convert worlds
  convert-format: false
  #Automatically adjust the world tick rate to keep 20 ticks per second
  auto-tick-rate: false

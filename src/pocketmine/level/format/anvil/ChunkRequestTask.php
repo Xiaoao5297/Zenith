@@ -37,15 +37,17 @@ class ChunkRequestTask extends AsyncTask{
 	protected $chunk;
 	protected $chunkX;
 	protected $chunkZ;
+	protected $requestToken;
 
 	protected $tiles;
 
-	public function __construct(Level $level, Chunk $chunk){
+	public function __construct(Level $level, Chunk $chunk, $requestToken = null){
 		$this->levelId = $level->getId();
 
 		$this->chunk = $chunk->toFastBinary();
 		$this->chunkX = $chunk->getX();
 		$this->chunkZ = $chunk->getZ();
+		$this->requestToken = $requestToken;
 
 		$tiles = "";
 		$nbt = new NBT(NBT::LITTLE_ENDIAN);
@@ -60,31 +62,46 @@ class ChunkRequestTask extends AsyncTask{
 	}
 
 	public function onRun(){
+		try{
+			$chunk = Chunk::fromFastBinary($this->chunk);
+			if(!($chunk instanceof Chunk)){
+				throw new \UnexpectedValueException("Could not decode Anvil chunk request data");
+			}
+			$extraData = new BinaryStream();
+			$extraData->putLInt(count($chunk->getBlockExtraDataArray()));
+			foreach($chunk->getBlockExtraDataArray() as $key => $value){
+				$extraData->putLInt($key);
+				$extraData->putLShort($value);
+			}
 
-		$chunk = Chunk::fromFastBinary($this->chunk);
-		$extraData = new BinaryStream();
-		$extraData->putLInt(count($chunk->getBlockExtraDataArray()));
-		foreach($chunk->getBlockExtraDataArray() as $key => $value){
-			$extraData->putLInt($key);
-			$extraData->putLShort($value);
+			$ordered = $chunk->getBlockIdArray() .
+				$chunk->getBlockDataArray() .
+				$chunk->getBlockSkyLightArray() .
+				$chunk->getBlockLightArray() .
+				pack("C*", ...$chunk->getHeightMapArray()) .
+				pack("N*", ...$chunk->getBiomeColorArray()) .
+				$extraData->getBuffer() .
+				$this->getTiles();
+
+			$this->setResult($ordered, false);
+		}catch(\Throwable $e){
+			$this->setResult(["chunkRequestError" => $e->getMessage()]);
 		}
+	}
 
-		$ordered = $chunk->getBlockIdArray() .
-			$chunk->getBlockDataArray() .
-			$chunk->getBlockSkyLightArray() .
-			$chunk->getBlockLightArray() .
-			pack("C*", ...$chunk->getHeightMapArray()) .
-			pack("N*", ...$chunk->getBiomeColorArray()) .
-			$extraData->getBuffer() .
-			$this->tiles;
-
-		$this->setResult($ordered, false);
+	protected function getTiles() : string{
+		return $this->tiles;
 	}
 
 	public function onCompletion(Server $server){
 		$level = $server->getLevel($this->levelId);
 		if($level instanceof Level and $this->hasResult()){
-			$level->chunkRequestCallback($this->chunkX, $this->chunkZ, $this->getResult(), FullChunkDataPacket::ORDER_LAYERED);
+			$result = $this->getResult();
+			if(is_array($result) and isset($result["chunkRequestError"])){
+				$level->chunkRequestFailed($this->chunkX, $this->chunkZ, $this->requestToken, $result["chunkRequestError"]);
+			}else{
+				$level->chunkRequestCallback($this->chunkX, $this->chunkZ, $result, FullChunkDataPacket::ORDER_LAYERED, $this->requestToken);
+			}
 		}
 	}
 

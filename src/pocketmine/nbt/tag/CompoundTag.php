@@ -89,6 +89,9 @@ class CompoundTag extends NamedTag implements \ArrayAccess{
 				$this->{$tag->getName()} = $tag;
 			}
 		}while(!($tag instanceof EndTag) and !$nbt->feof());
+		if($nbt->isStrictDiskRead() and !($tag instanceof EndTag)){
+			throw new \UnexpectedValueException("Missing NBT compound end tag");
+		}
 	}
 
 	public function write(NBT $nbt){

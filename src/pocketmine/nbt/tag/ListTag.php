@@ -120,9 +120,16 @@ class ListTag extends NamedTag implements \ArrayAccess, \Countable{
 		$size = $nbt->getInt();
 		// 限制 List 大小防止 OOM 攻击
 		if($size < 0 or $size > 16384){
+			if($nbt->isStrictDiskRead()){
+				throw new \UnexpectedValueException("Invalid NBT list length $size");
+			}
 			$size = 0;
 		}
-		for($i = 0; $i < $size and !$nbt->feof(); ++$i){
+		$strict = $nbt->isStrictDiskRead();
+		if($strict and $size > 0 and ($this->tagType < NBT::TAG_Byte or $this->tagType > NBT::TAG_IntArray)){
+			throw new \UnexpectedValueException("Invalid NBT list tag type " . $this->tagType);
+		}
+		for($i = 0; $i < $size and ($strict or !$nbt->feof()); ++$i){
 			$nbt->countTag();
 			switch($this->tagType){
 				case NBT::TAG_Byte:

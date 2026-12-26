@@ -41,6 +41,13 @@ class AsyncPool{
 	/** @var int[] */
 	private $workerUsage = [];
 
+	/** @var int[][] File writes waiting for collection, by destination and task ID */
+	private $fileWrites = [];
+	/** @var string[] */
+	private $fileWriteKeys = [];
+	/** @var string[] Latest finished failures, cleared only by a successful write */
+	private $fileWriteErrors = [];
+
 	public function __construct(Server $server, $size){
 		$this->server = $server;
 		$this->size = (int) $size;
@@ -80,11 +87,33 @@ class AsyncPool{
 			throw new \InvalidArgumentException("Invalid worker $worker");
 		}
 
-		$this->tasks[$task->getTaskId()] = $task;
-
-		$this->workers[$worker]->stack($task);
+		$id = $task->getTaskId();
+		$key = null;
+		if($task instanceof FileWriteTask){
+			$key = \pocketmine\utils\Utils::getFileWriteKey($task->getPath());
+			if(isset($this->fileWrites[$key])){
+				// FIFO on the same worker, even with an explicit worker or a pool resize.
+				$worker = reset($this->fileWrites[$key]);
+			}
+		}
+		try{
+			if($this->workers[$worker]->isTerminated() or $this->workers[$worker]->isShutdown() or !$this->workers[$worker]->stack($task)){
+				throw new \RuntimeException("Async worker $worker could not accept task");
+			}
+		}catch(\Throwable $e){
+			if($key !== null){
+				$this->waitForFileWrites($task->getPath());
+				$this->fileWriteErrors[$key] = "queue: " . $e->getMessage();
+			}
+			throw $e;
+		}
+		$this->tasks[$id] = $task;
 		$this->workerUsage[$worker]++;
-		$this->taskWorkers[$task->getTaskId()] = $worker;
+		$this->taskWorkers[$id] = $worker;
+		if($key !== null){
+			$this->fileWrites[$key][$id] = $worker;
+			$this->fileWriteKeys[$id] = $key;
+		}
 	}
 
 	public function submitTask(AsyncTask $task){
@@ -104,60 +133,129 @@ class AsyncPool{
 		$this->submitTaskToWorker($task, $selectedWorker);
 	}
 
-	private function removeTask(AsyncTask $task, $force = false){
-		$task->setGarbage();
+	/** Wait only for this destination before a synchronous read/write, without plugin callbacks. */
+	public function waitForFileWrites(string $path) : void{
+		$key = \pocketmine\utils\Utils::getFileWriteKey($path);
+		$this->waitForTasks(function() use ($key){
+			return $this->fileWrites[$key] ?? [];
+		});
+		clearstatcache(true, $path);
+	}
 
-		if(isset($this->taskWorkers[$task->getTaskId()])){
-			if(!$force and ($task->isRunning() or !$task->isGarbage())){
-				return;
-			}
-			$this->workerUsage[$this->taskWorkers[$task->getTaskId()]]--;
-			$this->workers[$this->taskWorkers[$task->getTaskId()]]->collector($task);
+	public function recordFileWriteResult(string $path, ?string $error) : void{
+		$key = \pocketmine\utils\Utils::getFileWriteKey($path);
+		$this->setFileWriteError($key, $error);
+	}
+
+	private function setFileWriteError(string $key, ?string $error) : void{
+		if($error === null){
+			unset($this->fileWriteErrors[$key]);
+		}else{
+			$this->fileWriteErrors[$key] = $error;
 		}
+	}
 
-		unset($this->tasks[$task->getTaskId()]);
-		unset($this->taskWorkers[$task->getTaskId()]);
+	public function getFileWriteError(string $path) : ?string{
+		return $this->fileWriteErrors[\pocketmine\utils\Utils::getFileWriteKey($path)] ?? null;
+	}
 
-		$task->cleanObject();
+	public function drainFileWrites() : array{
+		$this->waitForTasks(function(){
+			return $this->fileWriteKeys;
+		});
+		return $this->fileWriteErrors;
+	}
+
+	public function cancelNonFileTasks() : void{
+		foreach($this->tasks as $task){
+			if(!($task instanceof FileWriteTask)){
+				$task->cancelRun();
+			}
+		}
 	}
 
 	public function removeTasks(){
-		do{
-			foreach($this->tasks as $task){
-				$task->cancelRun();
-				$this->removeTask($task);
-			}
+		$this->cancelNonFileTasks();
+		$this->waitForTasks(function(){
+			return $this->tasks;
+		});
+	}
 
-			if(count($this->tasks) > 0){
-				Server::microSleep(25000);
+	private function waitForTasks(callable $getPending) : void{
+		$warnAt = hrtime(true) + 5000000000;
+		while(($pending = $getPending()) !== []){
+			foreach($pending as $id => $unused){
+				if(isset($this->tasks[$id])){
+					$this->collectTask($id, $this->tasks[$id], false);
+				}
 			}
-		}while(count($this->tasks) > 0);
-
-		for($i = 0; $i < $this->size; ++$i){
-			$this->workerUsage[$i] = 0;
+			if($getPending() === []){
+				break;
+			}
+			if(hrtime(true) >= $warnAt){
+				$this->server->getLogger()->warning("Still waiting for asynchronous tasks (including any pending file writes); workers will not be killed");
+				$warnAt = hrtime(true) + 5000000000;
+			}
+			usleep(1000);
 		}
+	}
 
-		$this->taskWorkers = [];
-		$this->tasks = [];
+	private function collectTask(int $id, AsyncTask $task, bool $callbacks) : void{
+		$key = $this->fileWriteKeys[$id] ?? null;
+		if($key !== null and array_key_first($this->fileWrites[$key]) !== $id){
+			// The worker can finish both tasks between two main-thread checks.
+			// Publish their results in submission order, not observation order.
+			return;
+		}
+		$worker = $this->taskWorkers[$id];
+		$crashed = $task->isTerminated() || $task->isCrashed() || (!$task->isFinished() && $this->workers[$worker]->isTerminated());
+		if((!$crashed and !$task->isFinished()) or $task->isRunning()){
+			return;
+		}
+		// Detach before callbacks to allow a callback to synchronously schedule/write again.
+		unset($this->tasks[$id], $this->taskWorkers[$id]);
+		--$this->workerUsage[$worker];
+		$logger = $this->server->getLogger();
+		try{
+			if($key !== null){
+				unset($this->fileWriteKeys[$id], $this->fileWrites[$key][$id]);
+				if($this->fileWrites[$key] === []){
+					unset($this->fileWrites[$key]);
+				}
+				$result = $task->getWriteStatus();
+				$error = $crashed ? "worker: task crashed" : ($result === "" ? null : ($result ?? "worker: write did not run"));
+				$this->setFileWriteError($key, $error);
+				if($error !== null){
+					$logger->critical("Could not save " . $task->getPath() . ": " . $error);
+				}
+			}elseif($crashed){
+				$logger->critical("Could not execute asynchronous task " . get_class($task) . ": Task crashed");
+			}
+
+			if($callbacks and !$crashed and !$task->hasCancelledRun()){
+				try{
+					$task->onCompletion($this->server);
+				}catch(\Throwable $e){
+					$logger->critical("Could not complete asynchronous task " . get_class($task) . ": " . $e->getMessage());
+				}
+			}
+		}finally{
+			$task->setGarbage();
+			$this->workers[$worker]->collect();
+			$task->cleanObject();
+		}
 	}
 
 	public function collectTasks(){
 		Timings::$schedulerAsyncTimer->startTiming();
-
-		foreach($this->tasks as $task){
-			if($task->isFinished() and !$task->isRunning() and !$task->isCrashed()){
-
-				if(!$task->hasCancelledRun()){
-					$task->onCompletion($this->server);
+		try{
+			foreach($this->tasks as $id => $task){
+				if(isset($this->tasks[$id]) and $this->tasks[$id] === $task){
+					$this->collectTask($id, $task, true);
 				}
-
-				$this->removeTask($task);
-			}elseif($task->isTerminated() or $task->isCrashed()){
-				$this->server->getLogger()->critical("Could not execute asynchronous task " . (new \ReflectionClass($task))->getShortName() . ": Task crashed");
-				$this->removeTask($task, true);
 			}
+		}finally{
+			Timings::$schedulerAsyncTimer->stopTiming();
 		}
-
-		Timings::$schedulerAsyncTimer->stopTiming();
 	}
 }

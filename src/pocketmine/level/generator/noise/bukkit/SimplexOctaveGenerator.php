@@ -23,7 +23,8 @@ class SimplexOctaveGenerator extends BaseOctaveGenerator{
 		return $result;
 	}
 
-	private float $w_scale = 1.0;
+	/** @var float */
+	private $w_scale = 1.0;
 
 	/**
 	 * Creates a simplex octave generator for the given {@link Random}

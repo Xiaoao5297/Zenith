@@ -20,25 +20,18 @@ use pocketmine\Player;
 class MobSpawner extends Spawnable{
 
 	public function __construct(FullChunk $chunk, CompoundTag $nbt){
+		foreach(["EntityId" => 0, "SpawnCount" => 4, "SpawnRange" => 4, "MinSpawnDelay" => 200, "MaxSpawnDelay" => 799] as $name => $default){
+			if(!is_int($nbt[$name]) or $nbt[$name] < 0){
+				$nbt->{$name} = new IntTag($name, $default);
+			}
+		}
+		if($nbt["MaxSpawnDelay"] < $nbt["MinSpawnDelay"]){
+			$nbt->MaxSpawnDelay = new IntTag("MaxSpawnDelay", $nbt["MinSpawnDelay"]);
+		}
+		if(!is_int($nbt["Delay"])){
+			$nbt->Delay = new IntTag("Delay", mt_rand($nbt["MinSpawnDelay"], $nbt["MaxSpawnDelay"]));
+		}
 		parent::__construct($chunk, $nbt);
-		if(!isset($nbt->EntityId)){
-			$nbt->EntityId = new IntTag("EntityId", 0);
-		}
-		if(!isset($nbt->SpawnCount)){
-			$nbt->SpawnCount = new IntTag("SpawnCount", 4);
-		}
-		if(!isset($nbt->SpawnRange)){
-			$nbt->SpawnRange = new IntTag("SpawnRange", 4);
-		}
-		if(!isset($nbt->MinSpawnDelay)){
-			$nbt->MinSpawnDelay = new IntTag("MinSpawnDelay", 200);
-		}
-		if(!isset($nbt->MaxSpawnDelay)){
-			$nbt->MaxSpawnDelay = new IntTag("MaxSpawnDelay", 799);
-		}
-		if(!isset($nbt->Delay)){
-			$nbt->Delay = new IntTag("Delay", mt_rand($nbt->MinSpawnDelay->getValue(), $nbt->MaxSpawnDelay->getValue()));
-		}
 
 		if($this->getEntityId() > 0){
 			$this->scheduleUpdate();
@@ -159,12 +152,15 @@ class MobSpawner extends Spawnable{
 								]),
 							]);
 							$entity = Entity::createEntity($this->getEntityId(), $this->chunk, $nbt);
-							$entity->spawnToAll();
+							if($entity !== null){
+								$entity->spawnToAll();
+							}
 						}
 					}
 				}
 				if($success > 0){
-					$this->setDelay(mt_rand($this->getMinSpawnDelay(), $this->getMaxSpawnDelay()));
+					$min = max(0, $this->getMinSpawnDelay());
+					$this->setDelay(mt_rand($min, max($min, $this->getMaxSpawnDelay())));
 				}
 			}else{
 				$this->setDelay($this->getDelay() - 1);

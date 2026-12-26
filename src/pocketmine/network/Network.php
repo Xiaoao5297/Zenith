@@ -69,6 +69,7 @@ use pocketmine\network\protocol\ProtocolCompatibility;
 use pocketmine\network\compat\BatchCodec;
 use pocketmine\network\protocol\v11\BatchPacket as BatchPacketV11;
 use pocketmine\network\protocol\v11\Info as InfoV11;
+use pocketmine\network\protocol\v84\LoginPacketV84;
 use pocketmine\Player;
 use pocketmine\Server;
 use pocketmine\utils\MainLogger;
@@ -94,6 +95,11 @@ class Network {
 
 	/** MISS-002: 畸形包计数窗口（秒） */
 	const MALFORMED_PACKET_WINDOW = 60;
+
+	const V84_LOGIN_ATTEMPTS_PER_CONNECTION = 3;
+
+	/** @var int[] v84 login decodes attempted by each not-yet-authenticated Player. */
+	private $v84LoginAttempts = [];
 
 	/** @var array[] 每玩家批包解压速率桶，键为 spl_object_hash(Player) */
 	private $batchDecompressBuckets = [];
@@ -256,6 +262,27 @@ class Network {
 		return $this->server;
 	}
 
+	/** Apply the same v84 login budget to direct and batched inbound packets. */
+	public function decodeInboundPacket($packet, Player $player) : bool{
+		if($packet instanceof LoginPacketV84){
+			if($player->loggedIn){
+				return false;
+			}
+			$key = spl_object_hash($player);
+			$attempts = $this->v84LoginAttempts[$key] ?? 0;
+			if($attempts >= self::V84_LOGIN_ATTEMPTS_PER_CONNECTION){
+				return false;
+			}
+			$this->v84LoginAttempts[$key] = $attempts + 1;
+		}
+		$packet->decode();
+		return true;
+	}
+
+	public function clearLoginBudget(Player $player){
+		unset($this->v84LoginAttempts[spl_object_hash($player)]);
+	}
+
 	public function processBatch($packet, Player $p) {
 		if($packet instanceof BatchPacketV11 or ProtocolCompatibility::isProtocol011((int) $p->getProtocol())){
 			$this->processProtocol011Batch($packet, $p);
@@ -284,7 +311,9 @@ class Network {
 
 				$pk->protocol = (int) $p->getProtocol();
 				$pk->setBuffer($buf, $packetOffset);
-				$pk->decode();
+				if(!$this->decodeInboundPacket($pk, $p)){
+					return;
+				}
 				$decodedOffset = $pk->getOffset();
 				$pk = DataPacketManager::toCorePacket($pk);
 				$p->handleDataPacket($pk);

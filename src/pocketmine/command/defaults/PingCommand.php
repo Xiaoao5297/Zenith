@@ -2,11 +2,8 @@
 
 namespace pocketmine\command\defaults;
 
-use pocketmine\command\Command;
 use pocketmine\command\CommandSender;
-use pocketmine\event\TranslationContainer;
 use pocketmine\Player;
-use pocketmine\Server;
 use pocketmine\utils\TextFormat;
 
 class PingCommand extends VanillaCommand{
@@ -20,24 +17,27 @@ class PingCommand extends VanillaCommand{
 		$this->setPermission("pocketmine.command.ping");
 	}
 	
-	public function execute(CommandSender $sender, $commandLabel, array $args)
-    {
-        if (!(isset($args[0]))) {
-			if (!($sender instanceof Player)) {
+	public function execute(CommandSender $sender, $commandLabel, array $args){
+		if(!$this->testPermission($sender)){
+			return true;
+		}
+
+		if(!isset($args[0])){
+			if(!($sender instanceof Player)){
 				$sender->sendMessage("只能在游戏中使用!");
 				return true;
 			}
-            $sender->sendMessage("延迟: " . $sender->getPing() . "ms");
-            return true;
-        } else {
-            $target = Server::getInstance()->getPlayer($args[0]);
+			$sender->sendMessage("延迟: " . $sender->getPing() . "ms");
+			return true;
+		}
 
-            if ($target == null) {
-                return $sender->sendMessage(TextFormat::RED . "找不到该玩家");
-            }
+		$target = $sender->getServer()->getPlayer($args[0]);
+		if($target === null){
+			$sender->sendMessage(TextFormat::RED . "找不到该玩家");
+			return true;
+		}
 
-            $sender->sendMessage($target->getName() . "的延迟: " . $target->getPing() . "ms");
-        }
-        return false;
-    }
+		$sender->sendMessage($target->getName() . "的延迟: " . $target->getPing() . "ms");
+		return true;
+	}
 }

@@ -12,11 +12,13 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\LongTag;
 use pocketmine\nbt\tag\StringTag;
+use pocketmine\network\protocol\FullChunkDataPacket;
 use pocketmine\tile\Spawnable;
 use pocketmine\utils\Binary;
 use pocketmine\utils\BinaryStream;
 use pocketmine\utils\ChunkException;
 use pocketmine\utils\LevelException;
+use pocketmine\utils\Utils;
 
 class LevelDB extends BaseLevelProvider{
 
@@ -37,19 +39,10 @@ class LevelDB extends BaseLevelProvider{
 	protected $db;
 
 	public function __construct(Level $level, $path){
+		self::requireBedrockLevelDB();
 		$this->level = $level;
-		$this->path = $path;
-		if(!file_exists($this->path)){
-			mkdir($this->path, 0777, true);
-		}
-		$nbt = new NBT(NBT::LITTLE_ENDIAN);
-		$nbt->read(substr(file_get_contents($this->getPath() . "level.dat"), 8));
-		$levelData = $nbt->getData();
-		if($levelData instanceof CompoundTag){
-			$this->levelData = $levelData;
-		}else{
-			throw new LevelException("Invalid level.dat");
-		}
+		$this->path = rtrim($path, "/\\") . DIRECTORY_SEPARATOR;
+		$this->levelData = self::readLevelDataFile($this->path . "level.dat");
 
 		if(!isset($this->levelData->generatorName)){
 			$this->levelData->generatorName = new StringTag("generatorName", Generator::getGenerator("DEFAULT"));
@@ -59,12 +52,27 @@ class LevelDB extends BaseLevelProvider{
 			$this->levelData->generatorOptions = new StringTag("generatorOptions", "");
 		}
 
-		$this->db = new \LevelDB($this->path . "/db", [
-			"compression" => LEVELDB_ZLIB_COMPRESSION
+		$this->db = new \LevelDB($this->path . "db", [
+			"compression" => LEVELDB_ZLIB_COMPRESSION,
+			"create_if_missing" => false
 		]);
-		$ver = $this->readVersion(0, 0);
-		if($ver === -1){
-			throw new LevelException("Not Compatible decompressor(世界版本太新)");
+		try{
+			if($this->readVersion(0, 0) === -1){
+				throw new LevelException("Not Compatible decompressor(世界版本太新)");
+			}
+		}catch(\Throwable $e){
+			$this->db->close();
+			throw $e;
+		}
+	}
+
+	public static function hasBedrockLevelDB() : bool{
+		return extension_loaded("leveldb") && class_exists("LevelDB", false) && defined("LEVELDB_ZLIB_COMPRESSION");
+	}
+
+	private static function requireBedrockLevelDB() : void{
+		if(!self::hasBedrockLevelDB()){
+			throw new LevelException("Bedrock worlds require the optional LevelDB extension with zlib compression support");
 		}
 	}
 
@@ -81,16 +89,22 @@ class LevelDB extends BaseLevelProvider{
 	}
 
 	public static function isValid($path){
-		return file_exists($path . "/level.dat") and is_dir($path . "/db/");
+		$levelDat = $path . "/level.dat";
+		$dbPath = $path . "/db/";
+		if(!is_file($levelDat) or !is_dir($dbPath) or !is_file($dbPath . "CURRENT")){
+			return false;
+		}
+		try{
+			self::readLevelDataFile($levelDat);
+			return true;
+		}catch(\Throwable $e){
+			return false;
+		}
 	}
 
 	public static function generate($path, $name, $seed, $generator, array $options = []){
-		if(!file_exists($path)){
-			mkdir($path, 0777, true);
-		}
-		if(!file_exists($path . "/db")){
-			mkdir($path . "/db", 0777, true);
-		}
+		self::requireBedrockLevelDB();
+		$path = self::prepareGenerationPath($path);
 		//TODO, add extra details
 		$levelData = new CompoundTag("", [
 			"hardcore" => new ByteTag("hardcore", 0),
@@ -122,24 +136,46 @@ class LevelDB extends BaseLevelProvider{
 			//"LastPlayed" => new LongTag("LastPlayed", 0), //玩家在最后一次退出游戏时的Unix时间戳
 			//"worldStartCount" => new LongTag("worldStartCount", 0), //最后一次打开存档时的时间
 		]);
-		$nbt = new NBT(NBT::LITTLE_ENDIAN);
-		$nbt->setData($levelData);
-		$buffer = $nbt->write();
-		file_put_contents($path . "level.dat", Binary::writeLInt(3) . Binary::writeLInt(strlen($buffer)) . $buffer);
-
-		$db = new \LevelDB($path . "/db");
+		$db = new \LevelDB($path . "db", ["compression" => LEVELDB_ZLIB_COMPRESSION, "create_if_missing" => true]);
 		$db->close();
+		// Publish only after the database initialized; preserve any partial directory on failure.
+		self::writeLevelDataFile($path . "level.dat", $levelData);
 	}
 
 	public function saveLevelData(){
+		self::writeLevelDataFile($this->getPath() . "level.dat", $this->levelData);
+	}
+
+	/** Read Bedrock metadata independently of the optional database extension. */
+	public static function readLevelDataFile(string $path) : CompoundTag{
+		$buffer = @file_get_contents($path, false, null, 0, NBT::MAX_LEVEL_NBT_BYTES + 9);
+		if(!is_string($buffer) or strlen($buffer) <= 8 or strlen($buffer) > NBT::MAX_LEVEL_NBT_BYTES + 8 or
+			Binary::readLInt(substr($buffer, 0, 4)) <= 0 or Binary::readLInt(substr($buffer, 4, 4)) !== strlen($buffer) - 8){
+			throw new LevelException("Invalid or oversized LevelDB metadata in $path");
+		}
 		$nbt = new NBT(NBT::LITTLE_ENDIAN);
-		$nbt->setData($this->levelData);
+		$nbt->readDiskRoot(substr($buffer, 8));
+		$data = $nbt->getData();
+		if(!($data instanceof CompoundTag)){
+			throw new LevelException("Invalid LevelDB metadata root in $path");
+		}
+		return $data;
+	}
+
+	public static function writeLevelDataFile(string $path, CompoundTag $levelData) : void{
+		$nbt = new NBT(NBT::LITTLE_ENDIAN);
+		$nbt->setData($levelData);
 		$buffer = $nbt->write();
-		//MISS-004：原子写 level.dat，避免崩溃窗口内文件被截断导致整个世界无法加载
-		\pocketmine\utils\Utils::atomicWriteFile($this->getPath() . "level.dat", Binary::writeLInt(3) . Binary::writeLInt(strlen($buffer)) . $buffer);
+		if(!is_string($buffer) or strlen($buffer) > NBT::MAX_LEVEL_NBT_BYTES){
+			throw new LevelException("Could not encode LevelDB metadata within the byte budget for $path");
+		}
+		if(!Utils::atomicWriteFile($path, Binary::writeLInt(3) . Binary::writeLInt(strlen($buffer)) . $buffer, $error)){
+			throw new LevelException("Could not publish $path: $error");
+		}
 	}
 
 	public function requestChunkTask($x, $z){
+		$requestToken = func_num_args() > 2 ? func_get_arg(2) : null;
 		$chunk = $this->getChunk($x, $z, false);
 		if(!($chunk instanceof Chunk)){
 			throw new ChunkException("Invalid Chunk sent");
@@ -173,7 +209,7 @@ class LevelDB extends BaseLevelProvider{
 			$extraData->getBuffer() .
 			$tiles;
 
-		$this->getLevel()->chunkRequestCallback($x, $z, $ordered);
+		$this->getLevel()->chunkRequestCallback($x, $z, $ordered, FullChunkDataPacket::ORDER_COLUMNS, $requestToken);
 
 		return null;
 	}
@@ -251,9 +287,25 @@ class LevelDB extends BaseLevelProvider{
 	private function writeChunk(Chunk $chunk){
 		$binary = $chunk->toBinary(true);
 		$index = LevelDB::chunkIndex($chunk->getX(), $chunk->getZ());
-		$this->db->put($index . self::ENTRY_TERRAIN, substr($binary, 8, -1));
-		$this->db->put($index . self::ENTRY_FLAGS, substr($binary, -1));
-		$this->db->put($index . self::ENTRY_VERSION, "\x02");
+		if(!is_string($binary) or strlen($binary) < 9){
+			throw new ChunkException("Could not encode LevelDB chunk " . $chunk->getX() . "," . $chunk->getZ());
+		}
+		$this->putChecked($index . self::ENTRY_TERRAIN, substr($binary, 8, -1));
+		$this->putChecked($index . self::ENTRY_FLAGS, substr($binary, -1));
+		$this->putChecked($index . self::ENTRY_VERSION, "\x02");
+	}
+
+	/** Propagate an extension write failure so callers do not mark a chunk as saved. */
+	public function putChecked(string $key, string $value) : void{
+		if($this->db->put($key, $value) !== true){
+			throw new LevelException("LevelDB failed to write key " . bin2hex($key));
+		}
+	}
+
+	public function deleteChecked(string $key) : void{
+		if($this->db->delete($key) !== true){
+			throw new LevelException("LevelDB failed to delete key " . bin2hex($key));
+		}
 	}
 
 	public function unloadChunk($x, $z, $safe = true){
@@ -363,6 +415,7 @@ class LevelDB extends BaseLevelProvider{
 			if($e->getMessage() == "Not implemented: encountered a block compressed with an unknown decompressor"){
 				return -1;
 			}
+			throw $e;
 		}
 		if($chunkVersionRaw === false){
 			$chunkVersionRaw = $this->db->get($index . self::ENTRY_VERSION);

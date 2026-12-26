@@ -25,13 +25,20 @@ class LoadPluginCommand extends VanillaCommand{
 			return true;
 		}
 
-		if(!isset($args[0])) return false;
+		$server = $sender->getServer();
+		$path = PluginCommandPath::resolve($server->getPluginPath(), $args[0]);
+		if($path === null or (!is_file($path) and !is_dir($path))){
+			$sender->sendMessage(TextFormat::RED . "Choose a plugin file or folder inside the plugin directory.");
+			return false;
+		}
 
-		$plugin = $sender->getServer()->getPluginManager()->loadPlugin($sender->getServer()->getPluginPath() . DIRECTORY_SEPARATOR . $args[0]);
-		if($plugin != null){
-			$sender->getServer()->getPluginManager()->enablePlugin($plugin);
+		$manager = $server->getPluginManager();
+		$plugin = $manager->loadPlugin($path);
+		if($plugin !== null){
+			$manager->enablePlugin($plugin);
 			return true;
 		}
+		$sender->sendMessage(TextFormat::RED . "No registered loader could load that plugin.");
 		return false;
 	}
 }

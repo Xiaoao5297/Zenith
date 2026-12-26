@@ -31,10 +31,13 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\LongTag;
 use pocketmine\nbt\tag\StringTag;
+use pocketmine\network\protocol\FullChunkDataPacket;
 use pocketmine\tile\Spawnable;
 
 use pocketmine\utils\BinaryStream;
 use pocketmine\utils\ChunkException;
+use pocketmine\utils\LevelException;
+use pocketmine\utils\Utils;
 
 class McRegion extends BaseLevelProvider{
 
@@ -73,12 +76,9 @@ class McRegion extends BaseLevelProvider{
 	}
 
 	public static function generate($path, $name, $seed, $generator, array $options = []){
-		if(!file_exists($path)){
-			mkdir($path, 0777, true);
-		}
-
-		if(!file_exists($path . "/region")){
-			mkdir($path . "/region", 0777);
+		$path = self::prepareGenerationPath($path);
+		if(!@mkdir($path . "region", 0777)){
+			throw new LevelException("Could not create region directory in $path");
 		}
 		//TODO, add extra details
 		$levelData = new CompoundTag("Data", [
@@ -104,9 +104,11 @@ class McRegion extends BaseLevelProvider{
 		$nbt->setData(new CompoundTag("", [
 			"Data" => $levelData
 		]));
-		$buffer = $nbt->writeCompressed();
+		$buffer = $nbt->writeCompressed(ZLIB_ENCODING_GZIP, 7, NBT::MAX_LEVEL_NBT_BYTES);
 		//MISS-004：原子写 level.dat，避免崩溃窗口内文件被截断导致整个世界无法加载
-		\pocketmine\utils\Utils::atomicWriteFile($path . "level.dat", $buffer);
+		if(!Utils::atomicWriteFile($path . "level.dat", $buffer, $error)){
+			throw new LevelException("Could not publish {$path}level.dat: $error");
+		}
 	}
 
 	public static function getRegionIndex($chunkX, $chunkZ, &$x, &$z){
@@ -115,13 +117,14 @@ class McRegion extends BaseLevelProvider{
 	}
 
 	public function requestChunkTask($x, $z){
+		$requestToken = func_num_args() > 2 ? func_get_arg(2) : null;
 		$chunk = $this->getChunk($x, $z, false);
 		if(!($chunk instanceof Chunk)){
 			throw new ChunkException("Invalid Chunk sent");
 		}
 
 		if($this->getServer()->asyncChunkRequest){
-			$task = new ChunkRequestTask($this->getLevel(), $chunk);
+			$task = new ChunkRequestTask($this->getLevel(), $chunk, $requestToken);
 			$this->getServer()->getScheduler()->scheduleAsyncTask($task);
 		}else{
 			$tiles = "";
@@ -154,7 +157,7 @@ class McRegion extends BaseLevelProvider{
 				$extraData->getBuffer() .
 				$tiles;
 
-			$this->getLevel()->chunkRequestCallback($x, $z, $ordered);
+			$this->getLevel()->chunkRequestCallback($x, $z, $ordered, FullChunkDataPacket::ORDER_COLUMNS, $requestToken);
 		}
 
 		return null;
@@ -212,34 +215,15 @@ class McRegion extends BaseLevelProvider{
 		self::getRegionIndex($chunkX, $chunkZ, $regionX, $regionZ);
 		$this->loadRegion($regionX, $regionZ);
 		$this->level->timings->syncChunkLoadDataTimer->startTiming();
-		$region = $this->getRegion($regionX, $regionZ);
-		$chunk = $region->readChunk($chunkX - $regionX * 32, $chunkZ - $regionZ * 32);
-		if($chunk === null and $create){
-			if($region->chunkExists($chunkX - $regionX * 32, $chunkZ - $regionZ * 32)){
-				$this->getServer()->getLogger()->error("检测到损坏的区块数据 [$chunkX, $chunkZ]，原始数据可能已丢失！正在隔离 region 文件用于抢救");
-				$quarantine = $this->level->getServer()->getDataPath() . "corrupt-quarantine/";
-				@mkdir($quarantine, 0700, true);
-				$regionFile = $this->level->getPath() . "region/r." . $regionX . "." . $regionZ . ".mcr";
-				if(is_file($regionFile)){
-					$tag = date("Ymd-His") . "_r." . $regionX . "." . $regionZ;
-					$qpath = $quarantine . $tag . ".mcr";
-					//Drop the corrupted entry from the location table so subsequent loads treat it as
-					//non-generated, then fall through to an empty chunk instead of returning false
-					//(which used to propagate null to the level thread and crash the server in a loop).
-					//This must happen on BOTH branches: if the copy succeeds the data still lives in
-					//the original region file, and without removeChunk every reload would quarantine
-					//a new timestamped copy until the disk filled up (BUG-022 follow-up).
-					$region->removeChunk($chunkX - $regionX * 32, $chunkZ - $regionZ * 32);
-					if(@copy($regionFile, $qpath)){
-						$this->getServer()->getLogger()->error("已隔离损坏的 region 文件: " . $qpath . "，该区块已从索引中剔除并重建空区块");
-					}else{
-						$this->getServer()->getLogger()->error("无法隔离损坏的 region 文件，已将该区块从索引中剔除并重建空区块: " . $regionFile);
-					}
-				}
+		try{
+			$region = $this->getRegion($regionX, $regionZ);
+			$chunk = $region->readChunk($chunkX - $regionX * 32, $chunkZ - $regionZ * 32);
+			if($chunk === null and $create){
+				$chunk = $this->getEmptyChunk($chunkX, $chunkZ);
 			}
-			$chunk = $this->getEmptyChunk($chunkX, $chunkZ);
+		}finally{
+			$this->level->timings->syncChunkLoadDataTimer->stopTiming();
 		}
-		$this->level->timings->syncChunkLoadDataTimer->stopTiming();
 
 		if($chunk !== null){
 			$this->chunks[$index] = $chunk;

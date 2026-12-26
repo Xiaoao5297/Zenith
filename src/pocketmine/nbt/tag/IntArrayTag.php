@@ -36,6 +36,9 @@ class IntArrayTag extends NamedTag{
 		$size = $nbt->getInt();
 		// 限制 IntArray 大小防止 OOM 攻击（32768*4=128KB）
 		if($size < 0 or $size > 32768){
+			if($nbt->isStrictDiskRead()){
+				throw new \UnexpectedValueException("Invalid NBT int array length $size");
+			}
 			$size = 0;
 		}
 		$this->value = array_values(unpack($nbt->endianness === NBT::LITTLE_ENDIAN ? "V*" : "N*", $nbt->get($size * 4)));

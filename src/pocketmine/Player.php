@@ -104,6 +104,7 @@ use pocketmine\inventory\FurnaceRecipe;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\InventoryHolder;
 use pocketmine\inventory\PlayerInventory;
+use pocketmine\inventory\InventoryDelivery;
 use pocketmine\inventory\ShapedRecipe;
 use pocketmine\inventory\ShapedRecipeFromJson;
 use pocketmine\inventory\VillagerTradeInventory;
@@ -188,6 +189,7 @@ use pocketmine\tile\ItemFrame;
 use pocketmine\tile\Sign;
 use pocketmine\tile\Spawnable;
 use pocketmine\tile\Tile;
+use pocketmine\utils\ChunkException;
 use pocketmine\utils\TextFormat;
 use pocketmine\utils\MapColor;
 use pocketmine\utils\NetherPortalHelper;
@@ -927,9 +929,12 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		$level = $level === null ? $this->level : $level;
 		$index = Level::chunkHash($x, $z);
 		if(isset($this->usedChunks[$index])){
-			foreach($level->getChunkEntities($x, $z) as $entity){
-				if($entity !== $this){
-					$entity->despawnFrom($this);
+			$chunk = $level->getLoadedChunk($x, $z);
+			if($chunk !== null){
+				foreach($chunk->getEntities() as $entity){
+					if($entity !== $this){
+						$entity->despawnFrom($this);
+					}
 				}
 			}
 
@@ -937,6 +942,14 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		}
 		$level->unregisterChunkLoader($this, $x, $z);
 		unset($this->loadQueue[$index]);
+	}
+
+	/** @internal Requeue a subscribed chunk whose send snapshot is no longer available. */
+	public function retryChunkSend(Level $level, int $x, int $z){
+		if($this->level === $level and isset($this->usedChunks[$index = Level::chunkHash($x, $z)])){
+			$this->unloadChunk($x, $z, $level);
+			$this->loadQueue[$index] = true;
+		}
 	}
 
 	/**
@@ -988,8 +1001,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		Timings::$playerChunkSendTimer->startTiming();
 
 		$count = 0;
+		$failed = 0;
 		foreach($this->loadQueue as $index => $distance){
-			if($count >= $this->chunksPerTick){
+			if($count >= $this->chunksPerTick or $failed >= max(8, $this->chunksPerTick)){
 				break;
 			}
 
@@ -997,12 +1011,26 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 			$Z = null;
 			Level::getXZ($index, $X, $Z);
 
+			$level = $this->level;
+			if($level->isChunkReadDeferred($X, $Z)){
+				continue;
+			}
+			try{
+				if($level->registerChunkLoader($this, $X, $Z, true) === false){
+					++$failed;
+					continue;
+				}
+				$this->usedChunks[$index] = false;
+				$populated = $level->populateChunk($X, $Z);
+			}catch(ChunkException $e){
+				// The Level already logged the failed read. Leave this entry queued for retry.
+				$level->unregisterChunkLoader($this, $X, $Z);
+				unset($this->usedChunks[$index]);
+				++$failed;
+				continue;
+			}
 			++$count;
-
-			$this->usedChunks[$index] = false;
-			$this->level->registerChunkLoader($this, $X, $Z, true);
-
-			if(!$this->level->populateChunk($X, $Z)){
+			if(!$populated){
 				if($this->spawned and $this->teleportPosition === null){
 					continue;
 				}else{
@@ -1011,7 +1039,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 			}
 
 			unset($this->loadQueue[$index]);
-			$this->level->requestChunk($X, $Z, $this);
+			$level->requestChunk($X, $Z, $this);
 			if((count($this->loadQueue) == 0) and $this->shouldSendStatus){
 				$this->shouldSendStatus = false;
 
@@ -1683,7 +1711,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 
 			if($entity instanceof Arrow and $entity->hadCollision){
 				$item = Item::get(Item::ARROW, 0, 1);
-				if($this->isSurvival() and !$this->inventory->canAddItem($item)){
+				if(!$this->isCreative() && !InventoryDelivery::supports($this->inventory)){
 					continue;
 				}
 
@@ -1692,27 +1720,23 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					continue;
 				}
 				
-				//原注释
-				$pk = new TakeItemEntityPacket();
-				$pk->eid = $this->getId();
-				$pk->target = $entity->getId();
-				Server::broadcastPacket($entity->getViewers(), $pk);
-
-				$pk = new TakeItemEntityPacket();
-				$pk->eid = 0;
-				$pk->target = $entity->getId();
-				$this->dataPacket($pk);
-				//This may cause client crash
-				//原注释
-
-				if(!$this->isCreative()) $this->inventory->addItem(clone $item);
-				$entity->kill();
+				if(!$this->isCreative()){
+					InventoryDelivery::pickup($this->inventory, $item, function(Item $leftover){
+						$this->level->dropItem($this->add(0, 1, 0), $leftover);
+					}, function() use ($entity){
+						$this->sendTakeItemEntity($entity);
+						$entity->kill();
+					});
+				}else{
+					$this->sendTakeItemEntity($entity);
+					$entity->kill();
+				}
 			}elseif($entity instanceof DroppedItem){
 				if($entity->getPickupDelay() <= 0){
 					$item = $entity->getItem();
 
 					if($item instanceof Item){
-						if($this->isSurvival() and !$this->inventory->canAddItem($item)){
+						if(!InventoryDelivery::supports($this->inventory)){
 							continue;
 						}
 
@@ -1730,22 +1754,28 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 								break;
 						}
 
-						$pk = new TakeItemEntityPacket();
-						$pk->eid = $this->getId();
-						$pk->target = $entity->getId();
-						Server::broadcastPacket($entity->getViewers(), $pk);
-
-						$pk = new TakeItemEntityPacket();
-						$pk->eid = 0;
-						$pk->target = $entity->getId();
-						$this->dataPacket($pk);
-
-						$this->inventory->addItem(clone $item);
-						$entity->kill();
+						InventoryDelivery::pickup($this->inventory, $item, function(Item $leftover){
+							$this->level->dropItem($this->add(0, 1, 0), $leftover);
+						}, function() use ($entity){
+							$this->sendTakeItemEntity($entity);
+							$entity->kill();
+						});
 					}
 				}
 			}
 		}
+	}
+
+	private function sendTakeItemEntity(Entity $entity){
+		$pk = new TakeItemEntityPacket();
+		$pk->eid = $this->getId();
+		$pk->target = $entity->getId();
+		Server::broadcastPacket($entity->getViewers(), $pk);
+
+		$pk = new TakeItemEntityPacket();
+		$pk->eid = 0;
+		$pk->target = $entity->getId();
+		$this->dataPacket($pk);
 	}
 
 	protected function processMovement($tickDiff){
@@ -2412,6 +2442,14 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		return -1;
 	}
 
+	private static function hasPlayedBeforeFromTag(CompoundTag $nbt) : bool{
+		$first = $nbt["firstPlayed"];
+		$last = $nbt["lastPlayed"];
+		// 兼容 32 位平台读回的长整型字符串；损坏字段只影响这项派生状态。
+		return is_numeric($first) && is_numeric($last) && is_finite((float) $first) && is_finite((float) $last)
+			&& $first > 0 && ($last - $first) > 1;
+	}
+
 	protected function processLogin(){
 		if(!$this->server->isWhitelisted(strtolower($this->getName()))){
 			$this->close($this->getLeaveMessage(), $this->server->getLanguage()->translateString("player.join.noPermission"));
@@ -2445,7 +2483,12 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		}
 
 		$nbt = $this->server->getOfflinePlayerData($this->username);
-		$this->playedBefore = ($nbt["lastPlayed"] - $nbt["firstPlayed"]) > 1;
+		if(!($nbt instanceof CompoundTag)){
+			$this->close($this->getLeaveMessage(), $this->server->getLanguage()->translateString("disconnectionScreen.invalidData"));
+
+			return;
+		}
+		$this->playedBefore = self::hasPlayedBeforeFromTag($nbt);
 		if(!isset($nbt->NameTag)){
 			$nbt->NameTag = new StringTag("NameTag", $this->username);
 		}else{
@@ -2485,12 +2528,6 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 			$nbt["Pos"][2] = $this->level->getSpawnLocation()->z;
 		}else{
 			$this->setLevel($level);
-		}
-
-		if(!($nbt instanceof CompoundTag)){
-			$this->close($this->getLeaveMessage(), $this->server->getLanguage()->translateString("disconnectionScreen.invalidData"));
-
-			return;
 		}
 
 		$this->achievements = [];
@@ -2651,11 +2688,11 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 				$this->resetProtocol011AnvilSession();
 				return true;
 			}
-			$handled = $this->finishProtocol011AnvilRepair($anvilBlock, $this->legacy011AnvilSession["material"], $hand, $repair, $materialSlot);
-			if($handled){
+			$applied = $this->finishProtocol011AnvilRepair($anvilBlock, $this->legacy011AnvilSession["material"], $hand, $repair, $materialSlot);
+			if($applied){
 				$this->tryProtocol011DamageAnvil($anvilBlock);
 			}
-			return $handled;
+			return true;
 		}
 
 		if($hand->getId() === Item::ENCHANTED_BOOK){
@@ -2742,21 +2779,21 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 				return true;
 			}
 
-			$this->inventory->removeItem($lapis);
-			$this->setExpLevel($this->getExpLevel() - (int) $offer["cost"]);
 			if($hand->getId() === Item::BOOK){
-				$this->inventory->removeItem(Item::get(Item::BOOK, 0, 1));
 				$result = Item::get(Item::ENCHANTED_BOOK, 0, 1);
 				$result->addEnchantment($enchantment);
-				foreach($this->inventory->addItem($result) as $leftover){
-					$this->level->dropItem($this, $leftover);
+				if(!$this->deliverProtocol011EnchantedBook($result, $lapis, (int) $offer["cost"], $enchantment)){
+					$this->resetProtocol011EnchantingTableSession();
+					return true;
 				}
-				$this->sendMessage("§7[§a✔§7]§a 成功从附魔台获取了" . $this->getProtocol011EnchantmentDisplayName($enchantment->getId()) . " 附魔书！");
 			}else{
 				$result = clone $hand;
 				$result->addEnchantment($enchantment);
-				$this->inventory->setItemInHand($result);
-				$this->sendMessage("§7[§a✔§7]§a 成功附魔 " . $this->getProtocol011EnchantmentDisplayName($enchantment->getId()) . " " . $this->getProtocol011EnchantmentLevelName($enchantment->getLevel()) . "！");
+				if(!$this->deliverProtocol011EnchantedItem($hand, $result, $lapis, (int) $offer["cost"], $enchantment)){
+					$this->sendMessage("§7[§4✖§7] §c附魔失败，物品写入被拒绝或库存已变化。");
+					$this->resetProtocol011EnchantingTableSession();
+					return true;
+				}
 			}
 			$this->inventory->sendContents($this);
 			$this->resetProtocol011EnchantingTableSession();
@@ -2866,9 +2903,22 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 			return true;
 		}
 
-		$this->inventory->removeItem($bookToRemove);
-		$this->setExpLevel($this->getExpLevel() - $cost);
-		$this->inventory->setItemInHand($result);
+		$slot = $this->inventory->getHeldItemSlot();
+		$outputChange = InventoryDelivery::prepareSlotReplacement($this->inventory, $slot, $target, $result);
+		$bookChanges = InventoryDelivery::prepareRemoval($this->inventory, $bookToRemove, [$slot]);
+		if($outputChange === null || $bookChanges === null){
+			$this->sendMessage("§7[§4✖§7] §c附魔书不存在，或物品写入被拒绝。");
+			$this->resetProtocol011AnvilSession();
+			return true;
+		}
+		$committed = InventoryDelivery::commitChanges($this->inventory, array_merge([$outputChange], $bookChanges), function() use ($cost){
+			$this->setExpLevel($this->getExpLevel() - $cost);
+		});
+		if(!$committed){
+			$this->sendMessage("§7[§4✖§7] §c附魔失败，物品写入被拒绝或库存已变化。");
+			$this->resetProtocol011AnvilSession();
+			return true;
+		}
 		$this->inventory->sendContents($this);
 		$this->playProtocol011AnvilUseSound($anvilBlock);
 		$this->tryProtocol011DamageAnvil($anvilBlock);
@@ -2915,18 +2965,31 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		if($this->getExpLevel() < $cost){
 			$this->sendMessage("§7[§4✖§7] §c你需要§e " . $cost . "§c 经验等级，你只有 §e" . $this->getExpLevel() . "§c。");
 			$this->resetProtocol011AnvilSession();
-			return true;
+			return false;
 		}
 
 		$materialToRemove = $repair["is_combine_repair"] ? clone $material : Item::get($material->getId(), $material->getDamage(), (int) $repair["need"]);
-		if(!$this->consumeProtocol011AnvilMaterialFromSlot($materialSlot, $materialToRemove)){
+		$materialChange = $this->prepareProtocol011AnvilMaterialRemoval($materialSlot, $materialToRemove);
+		$targetSlot = $this->inventory->getHeldItemSlot();
+		if($materialChange === null || $targetSlot < 0 || $targetSlot === $materialSlot){
 			$this->sendMessage("§7[§4✖§7] §c材料不足：需要§e " . (int) $repair["need"] . " §c个。");
 			$this->resetProtocol011AnvilSession();
-			return true;
+			return false;
 		}
-
-		$this->setExpLevel($this->getExpLevel() - $cost);
-		$this->inventory->setItemInHand($repair["item"]);
+		$targetChange = InventoryDelivery::prepareSlotReplacement($this->inventory, $targetSlot, $target, $repair["item"]);
+		if($targetChange === null){
+			$this->sendMessage("§7[§4✖§7] §c修复失败，物品写入被拒绝或库存已变化。");
+			$this->resetProtocol011AnvilSession();
+			return false;
+		}
+		$committed = InventoryDelivery::commitChanges($this->inventory, [$materialChange, $targetChange], function() use ($cost){
+			$this->setExpLevel($this->getExpLevel() - $cost);
+		});
+		if(!$committed){
+			$this->sendMessage("§7[§4✖§7] §c修复失败，物品写入被拒绝或库存已变化。");
+			$this->resetProtocol011AnvilSession();
+			return false;
+		}
 		$this->inventory->sendContents($this);
 		$this->playProtocol011AnvilUseSound($anvilBlock);
 		if($repair["is_combine_repair"]){
@@ -2939,24 +3002,43 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		return true;
 	}
 
-	private function consumeProtocol011AnvilMaterialFromSlot(int $slot, Item $materialToRemove) : bool{
+	private function prepareProtocol011AnvilMaterialRemoval(int $slot, Item $materialToRemove) : ?array{
 		if(!$this->isProtocol011Player()){
-			return false;
+			return null;
 		}
 		if($slot < 0 or $slot >= $this->inventory->getSize()){
-			return false;
+			return null;
 		}
 
 		$slotItem = $this->inventory->getItem($slot);
 		$checkDamage = $materialToRemove->getDamage() === null ? false : true;
 		$checkTags = $materialToRemove->getCompoundTag() === null ? false : true;
 		if(!$materialToRemove->equals($slotItem, $checkDamage, $checkTags) or $slotItem->getCount() < $materialToRemove->getCount()){
-			return false;
+			return null;
 		}
 
 		$remaining = clone $slotItem;
-		$remaining->setCount($remaining->getCount() - $materialToRemove->getCount());
-		return $this->inventory->setItem($slot, $remaining);
+		$remaining->setCount($slotItem->getCount() - $materialToRemove->getCount());
+		if($remaining->getCount() <= 0){
+			$remaining = Item::get(Item::AIR, null, 0);
+		}
+		return InventoryDelivery::prepareSlotReplacement($this->inventory, $slot, $slotItem, $remaining);
+	}
+
+	private function deliverProtocol011EnchantedItem(Item $target, Item $result, Item $lapis, int $cost, Enchantment $enchantment) : bool{
+		if(!InventoryDelivery::supports($this->inventory)){
+			return false;
+		}
+		$slot = $this->inventory->getHeldItemSlot();
+		$outputChange = InventoryDelivery::prepareSlotReplacement($this->inventory, $slot, $target, $result);
+		$lapisChanges = InventoryDelivery::prepareRemoval($this->inventory, $lapis, [$slot]);
+		if($outputChange === null || $lapisChanges === null){
+			return false;
+		}
+		return InventoryDelivery::commitChanges($this->inventory, array_merge([$outputChange], $lapisChanges), function() use ($cost, $enchantment){
+			$this->setExpLevel($this->getExpLevel() - $cost);
+			$this->sendMessage("§7[§a✔§7]§a 成功附魔 " . $this->getProtocol011EnchantmentDisplayName($enchantment->getId()) . " " . $this->getProtocol011EnchantmentLevelName($enchantment->getLevel()) . "！");
+		});
 	}
 
 	private function tryProtocol011AnvilRepair(Item $material, Item $target){
@@ -3098,6 +3180,24 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		}
 
 		return false;
+	}
+
+	private function deliverProtocol011EnchantedBook(Item $result, Item $lapis, int $cost, Enchantment $enchantment) : bool{
+		if(!InventoryDelivery::supports($this->inventory)){
+			return false;
+		}
+		$outputPlan = InventoryDelivery::prepare($this->inventory, $result);
+		$lapisChanges = InventoryDelivery::prepareRemoval($this->inventory, $lapis);
+		$bookChanges = InventoryDelivery::prepareRemoval($this->inventory, Item::get(Item::BOOK, 0, 1));
+		if($outputPlan === null || $lapisChanges === null || $bookChanges === null){
+			return false;
+		}
+		return InventoryDelivery::commit($outputPlan, array_merge($lapisChanges, $bookChanges), function(Item $leftover){
+			$this->level->dropItem($this->add(0, 1, 0), $leftover);
+		}, function() use ($lapis, $cost, $enchantment){
+			$this->setExpLevel($this->getExpLevel() - $cost);
+			$this->sendMessage("§7[§a✔§7]§a 成功从附魔台获取了" . $this->getProtocol011EnchantmentDisplayName($enchantment->getId()) . " 附魔书！");
+		});
 	}
 
 	private function getProtocol011ToolTier(Item $target){
@@ -4416,6 +4516,15 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		return true;
 	}
 
+	private static function hasFiniteMovement(DataPacket $packet) : bool{
+		foreach([$packet->x, $packet->y, $packet->z, $packet->yaw, $packet->pitch, $packet->bodyYaw] as $value){
+			if(!is_numeric($value) || !is_finite((float) $value)){
+				return false;
+			}
+		}
+		return true;
+	}
+
 	/**
 	 * Handles a Minecraft packet
 	 * TODO: Separate all of this in handlers
@@ -4433,6 +4542,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		if($packet::NETWORK_ID === ProtocolInfo::BATCH_PACKET){
 			/** @var BatchPacket $packet */
 			$this->server->getNetwork()->processBatch($packet, $this);
+			return;
+		}
+		if($packet::NETWORK_ID === ProtocolInfo::MOVE_PLAYER_PACKET && !self::hasFiniteMovement($packet)){
 			return;
 		}
 
@@ -4590,6 +4702,10 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 
 				break;
 			case ProtocolInfo::MOVE_PLAYER_PACKET:
+				// 插件可以修改包；仍须在移动、世界就绪和载具副作用前校验。
+				if(!self::hasFiniteMovement($packet)){
+					break;
+				}
 				$this->markV84WorldReady("move_player");
 				++$this->motionPacketCount;
 				if($this->linkedEntity instanceof Entity){
@@ -4718,7 +4834,10 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					break;
 				}elseif($this->isCreative()){
 					$this->inventory->setHeldItemIndex($packet->selectedSlot);
-					$this->inventory->setItem($packet->selectedSlot, $item);
+					if(!$this->inventory->setItem($packet->selectedSlot, $item)){
+						$this->inventory->sendContents($this);
+						break;
+					}
 					$this->inventory->setHeldItemSlot($packet->selectedSlot);
 				}else{
 					if($packet->selectedSlot >= 0 and $packet->selectedSlot < $this->inventory->getHotbarSize()){
@@ -5962,8 +6081,10 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 						$cur = $this->inventory->getItem($packet->slot);
 						$delta = $packet->item->getCount() - ($cur->getId() === $packet->item->getId() ? $cur->getCount() : 0);
 						if($delta === $this->lastCraftResult->getCount()){
-							$this->inventory->setItem($packet->slot, $packet->item);
 							$this->lastCraftResult = null;
+							if(!$this->inventory->setItem($packet->slot, $packet->item)){
+								$this->inventory->sendContents($this);
+							}
 							break;
 						}
 					}
@@ -6041,7 +6162,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					break;
 				}
 
-				if($transaction->getSourceItem()->deepEquals($transaction->getTargetItem()) and $transaction->getTargetItem()->getCount() === $transaction->getSourceItem()->getCount()){ //No changes!
+				if($transaction->getSourceItem()->deepEquals($transaction->getTargetItem(), true, true, true)){ //No changes!
 					//No changes, just a local inventory update sent by the server
 					break;
 				}
@@ -6062,8 +6183,10 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 				$this->currentTransaction->addTransaction($transaction);
 
 				if($this->currentTransaction->canExecute()){
+					$group = $this->currentTransaction;
+					$this->currentTransaction = null;
 					$achievements = [];
-					foreach($this->currentTransaction->getTransactions() as $ts){
+					foreach($group->getTransactions() as $ts){
 						$inv = $ts->getInventory();
 						if($inv instanceof FurnaceInventory){
 							if($ts->getSlot() === 2){
@@ -6076,13 +6199,11 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 						}
 					}
 
-					if($this->currentTransaction->execute()){
+					if($group->execute()){
 						foreach($achievements as $a){
 							$this->awardAchievement($a);
 						}
 					}
-
-					$this->currentTransaction = null;
 				}
 				break;
 			case ProtocolInfo::BLOCK_ENTITY_DATA_PACKET:

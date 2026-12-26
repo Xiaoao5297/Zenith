@@ -28,8 +28,8 @@ use pocketmine\plugin\Plugin;
 use pocketmine\utils\PluginException;
 
 abstract class MetadataStore{
-	/** @var \WeakMap[] */
-	private $metadataMap;
+	/** @var \SplObjectStorage[] */
+	private $metadataMap = [];
 
 	/**
 	 * Adds a metadata value to an object.
@@ -48,32 +48,24 @@ abstract class MetadataStore{
 
 		$key = $this->disambiguate($subject, $metadataKey);
 		if(!isset($this->metadataMap[$key])){
-			//$entry = new \WeakMap();
-			$this->metadataMap[$key] = new \SplObjectStorage();//$entry;
-		}else{
-			$entry = $this->metadataMap[$key];
+			$this->metadataMap[$key] = new \SplObjectStorage();
 		}
-		$entry[$owningPlugin] = $newMetadataValue;
+		$this->metadataMap[$key][$owningPlugin] = $newMetadataValue;
 	}
 
 	/**
-	 * Returns all metadata values attached to an object. If multiple
-	 * have attached metadata, each will value will be included.
+	 * Returns the metadata attached to this key, indexed by plugin object.
 	 *
 	 * @param mixed  $subject
 	 * @param string $metadataKey
 	 *
-	 * @return MetadataValue[]
+	 * @return \SplObjectStorage|array Empty array if the key is not set
 	 *
 	 * @throws \Exception
 	 */
 	public function getMetadata($subject, $metadataKey){
 		$key = $this->disambiguate($subject, $metadataKey);
-		if(isset($this->metadataMap[$key])){
-			return $this->metadataMap[$key];
-		}else{
-			return [];
-		}
+		return $this->metadataMap[$key] ?? [];
 	}
 
 	/**
@@ -100,7 +92,17 @@ abstract class MetadataStore{
 	 * @throws \Exception
 	 */
 	public function removeMetadata($subject, $metadataKey, Plugin $owningPlugin){
-		$key = $this->disambiguate($subject, $metadataKey);
+		$this->removeFromEntry($this->disambiguate($subject, $metadataKey), $owningPlugin);
+	}
+
+	/** Removes all entries owned by this plugin when it is disabled. */
+	public function removeAll(Plugin $owningPlugin){
+		foreach(array_keys($this->metadataMap) as $key){
+			$this->removeFromEntry($key, $owningPlugin);
+		}
+	}
+
+	private function removeFromEntry($key, Plugin $owningPlugin){
 		if(isset($this->metadataMap[$key])){
 			unset($this->metadataMap[$key][$owningPlugin]);
 			if($this->metadataMap[$key]->count() === 0){
@@ -117,7 +119,6 @@ abstract class MetadataStore{
 	 * @param Plugin $owningPlugin
 	 */
 	public function invalidateAll(Plugin $owningPlugin){
-		/** @var $values MetadataValue[] */
 		foreach($this->metadataMap as $values){
 			if(isset($values[$owningPlugin])){
 				$values[$owningPlugin]->invalidate();

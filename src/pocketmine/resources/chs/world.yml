@@ -29,9 +29,8 @@ anti-xray:
 
 level-settings:
  #新建世界时使用的默认格式
- default-format: leveldb
- #载入时把非默认格式转换成默认格式
- #注意: 该功能目前尚未实现
+ default-format: mcregion
+  #保留的历史选项，当前不生效，不会转换已有存档
  convert-format: false
  #自动调整世界 tick 速率以维持 20 tick/秒
  auto-tick-rate: false

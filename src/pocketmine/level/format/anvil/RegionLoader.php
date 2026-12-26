@@ -21,31 +21,9 @@
 
 namespace pocketmine\level\format\anvil;
 
-use pocketmine\level\format\LevelProvider;
-
-
 class RegionLoader extends \pocketmine\level\format\mcregion\RegionLoader{
 
-	public function __construct(LevelProvider $level, $regionX, $regionZ){
-		$this->x = $regionX;
-		$this->z = $regionZ;
-		$this->levelProvider = $level;
-		$this->filePath = $this->levelProvider->getPath() . "region/r.$regionX.$regionZ.mca";
-		touch($this->filePath);
-		$this->filePointer = fopen($this->filePath, "r+b");
-		stream_set_read_buffer($this->filePointer, 1024 * 16); //16KB
-		stream_set_write_buffer($this->filePointer, 1024 * 16); //16KB
-		$size = filesize($this->filePath);
-		//The location table alone is 8 KiB; a missing or truncated file smaller than that
-		//has no usable location table, so treat it as blank instead of reading garbage
-		if($size === false or $size < 8192){
-			$this->createBlank();
-		}else{
-			$this->loadLocationTable();
-		}
-
-		$this->lastUsed = time();
-	}
+	protected const FILE_EXTENSION = "mca";
 
 	protected function unserializeChunk($data){
 		return Chunk::fromBinary($data, $this->levelProvider);

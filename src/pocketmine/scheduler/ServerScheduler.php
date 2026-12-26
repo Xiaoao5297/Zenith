@@ -156,14 +156,37 @@ class ServerScheduler{
 
 	public function cancelAllTasks(){
 		foreach($this->tasks as $task){
-			$task->cancel();
+			try{
+				$task->cancel();
+			}catch(\Throwable $e){
+				Server::getInstance()->getLogger()->critical("Could not cancel task " . $task->getTaskName() . ": " . $e->getMessage());
+			}
 		}
 		$this->tasks = [];
 		$this->asyncPool->removeTasks();
 		while(!$this->queue->isEmpty()){
 			$this->queue->extract();
 		}
-		$this->ids = 1;
+	}
+
+	public function waitForFileWrites(string $path) : void{
+		$this->asyncPool->waitForFileWrites($path);
+	}
+
+	public function cancelNonFileAsyncTasks() : void{
+		$this->asyncPool->cancelNonFileTasks();
+	}
+
+	public function recordFileWriteResult(string $path, ?string $error) : void{
+		$this->asyncPool->recordFileWriteResult($path, $error);
+	}
+
+	public function getFileWriteError(string $path) : ?string{
+		return $this->asyncPool->getFileWriteError($path);
+	}
+
+	public function drainFileWrites() : array{
+		return $this->asyncPool->drainFileWrites();
 	}
 
 	/**
