@@ -4663,12 +4663,13 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 				$this->clientSecret = $packet->clientSecret;
 
 				$valid = true;
-				$len = strlen($packet->username);
+				$username = (string) $packet->username;
+				$len = strlen($username);
 				if($len > 16 or $len < 3){
 					$valid = false;
 				}
 				for($i = 0; $i < $len and $valid; ++$i){
-					$c = ord($packet->username[$i]);
+					$c = ord($username[$i]);
 					if(($c >= ord("a") and $c <= ord("z")) or ($c >= ord("A") and $c <= ord("Z")) or ($c >= ord("0") and $c <= ord("9")) or $c === ord("_")){
 						continue;
 					}
@@ -4683,13 +4684,14 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 					break;
 				}
 
-				if((strlen($packet->skin) != 64 * 64 * 4) and (strlen($packet->skin) != 64 * 32 * 4)){
+				$skin = (string) $packet->skin;
+				if((strlen($skin) != 64 * 64 * 4) and (strlen($skin) != 64 * 32 * 4)){
 					$this->close("", "disconnectionScreen.invalidSkin");
 
 					break;
 				}
 
-				$this->setSkin($packet->skin, $packet->skinName);
+				$this->setSkin($skin, $packet->skinName);
 
 				$this->server->getPluginManager()->callEvent($ev = new PlayerPreLoginEvent($this, "Plugin reason"));
 				if($ev->isCancelled()){
@@ -5736,6 +5738,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 				}
 				$this->craftingType = 0;
 				if($packet->type === TextPacket::TYPE_CHAT){
+					$packet->message = (string) $packet->message;
 					$result = strpos($packet->message, $this->getNameTag());
 					$packet->message = TextFormat::clean($packet->message, $this->removeFormat);
 					foreach(explode("\n", $packet->message) as $message){
@@ -6219,28 +6222,29 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 
 				$t = $this->level->getTile($pos);
 				if($t instanceof Sign){
-					if(strlen($packet->namedtag) > 1024){ //sign NBT is at most 4 lines x 16 chars; reject oversized payloads
+					$namedtag = (string) $packet->namedtag;
+					if(strlen($namedtag) > 1024){ //sign NBT is at most 4 lines x 16 chars; reject oversized payloads
 						break;
 					}
 					try{
 						$nbt = new NBT(NBT::LITTLE_ENDIAN);
-						$nbt->read($packet->namedtag);
+						$nbt->read($namedtag);
 						$nbt = $nbt->getData();
 						if($nbt["id"] !== Tile::SIGN){
 							$t->spawnTo($this);
 						}else{
 							$ev = new SignChangeEvent($t->getBlock(), $this, [
-								TextFormat::clean($nbt["Text1"], $this->removeFormat),
-								TextFormat::clean($nbt["Text2"], $this->removeFormat),
-								TextFormat::clean($nbt["Text3"], $this->removeFormat),
-								TextFormat::clean($nbt["Text4"], $this->removeFormat)
+								TextFormat::clean((string) $nbt["Text1"], $this->removeFormat),
+								TextFormat::clean((string) $nbt["Text2"], $this->removeFormat),
+								TextFormat::clean((string) $nbt["Text3"], $this->removeFormat),
+								TextFormat::clean((string) $nbt["Text4"], $this->removeFormat)
 							]);
 
 							if(!isset($t->namedtag->Creator) or $t->namedtag["Creator"] !== $this->getRawUniqueId()){
 								$ev->setCancelled();
 							}else{
 								foreach($ev->getLines() as $line){
-									if(mb_strlen($line, "UTF-8") > 16){
+									if(mb_strlen((string) $line, "UTF-8") > 16){
 										$ev->setCancelled();
 									}
 								}
