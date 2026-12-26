@@ -1873,8 +1873,8 @@ class Server{
 
 		$this->getLogger()->notice($this->getLanguage()->translateString("pocketmine.level.backgroundGeneration", [$name]));
 
-		$centerX = $level->getSpawnLocation()->getX() >> 4;
-		$centerZ = $level->getSpawnLocation()->getZ() >> 4;
+		$centerX = (int) $level->getSpawnLocation()->getX() >> 4;
+		$centerZ = (int) $level->getSpawnLocation()->getZ() >> 4;
 
 		$order = [];
 

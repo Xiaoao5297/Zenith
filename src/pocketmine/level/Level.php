@@ -1055,7 +1055,7 @@ class Level implements ChunkManager, Metadatable{
 				}
 
 				$first = false;
-				if(!isset($chunks[$index = Level::chunkHash($b->x >> 4, $b->z >> 4)])){
+				if(!isset($chunks[$index = Level::chunkHash((int) $b->x >> 4, (int) $b->z >> 4)])){
 					$chunks[$index] = true;
 					$first = true;
 				}
@@ -1107,7 +1107,7 @@ class Level implements ChunkManager, Metadatable{
 				continue;
 			}
 			$blocks[] = $neighbor;
-			foreach($this->getChunkPlayers($neighbor->x >> 4, $neighbor->z >> 4) as $loaderId => $player){
+			foreach($this->getChunkPlayers((int) $neighbor->x >> 4, (int) $neighbor->z >> 4) as $loaderId => $player){
 				$targets[$loaderId] = $player;
 			}
 		}
@@ -1182,8 +1182,8 @@ class Level implements ChunkManager, Metadatable{
 		$randRange = (int) ($randRange > $this->chunkTickRadius ? $this->chunkTickRadius : $randRange);
 
 		foreach($this->loaders as $loader){
-			$chunkX = $loader->getX() >> 4;
-			$chunkZ = $loader->getZ() >> 4;
+			$chunkX = (int) $loader->getX() >> 4;
+			$chunkZ = (int) $loader->getZ() >> 4;
 
 			$index = Level::chunkHash($chunkX, $chunkZ);
 			$existingLoaders = max(0, isset($this->chunkTickList[$index]) ? $this->chunkTickList[$index] : 0);
@@ -1935,14 +1935,14 @@ class Level implements ChunkManager, Metadatable{
 			// Above the build limit the overworld has unobstructed sky; the Nether has none.
 			return $this->dimension === self::DIMENSION_NORMAL ? 15 : 0;
 		}
-		$chunk = $this->getChunk($pos->x >> 4, $pos->z >> 4, false);
+		$chunk = $this->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, false);
 		$level = 0;
 		if($chunk instanceof FullChunk){
 			$y = (int) $pos->y;
-			$level = $chunk->getBlockSkyLight($pos->x & 0x0f, $y, $pos->z & 0x0f);
+			$level = $chunk->getBlockSkyLight(((int) $pos->x & 0x0f), $y, ((int) $pos->z & 0x0f));
 			//TODO: decrease light level by time of day
 			if($level < 15){
-				$level = max($level, $chunk->getBlockLight($pos->x & 0x0f, $y, $pos->z & 0x0f));
+				$level = max($level, $chunk->getBlockLight(((int) $pos->x & 0x0f), $y, ((int) $pos->z & 0x0f)));
 			}
 		}
 
@@ -2225,22 +2225,22 @@ class Level implements ChunkManager, Metadatable{
 			return false;
 		}
 
-		$chunk = $this->getChunk($pos->x >> 4, $pos->z >> 4, true);
+		$chunk = $this->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, true);
 		if($chunk === null){
 			return false;
 		}
 
-		if($chunk->setBlock($pos->x & 0x0f, $pos->y & 0x7f, $pos->z & 0x0f, $block->getId(), $block->getDamage())){
+		if($chunk->setBlock(((int) $pos->x & 0x0f), ((int) $pos->y & 0x7f), ((int) $pos->z & 0x0f), $block->getId(), $block->getDamage())){
 			if(!($pos instanceof Position)){
 				$pos = $this->temporalPosition->setComponents($pos->x, $pos->y, $pos->z);
 			}
 
 			$block->position($pos);
-			$index = Level::chunkHash($pos->x >> 4, $pos->z >> 4);
+			$index = Level::chunkHash((int) $pos->x >> 4, (int) $pos->z >> 4);
 			$this->invalidateBlockCache($index, Level::blockHash($pos->x, $pos->y, $pos->z));
 
 			if($direct === true){
-				$this->sendBlocks($this->getChunkPlayers($pos->x >> 4, $pos->z >> 4), [$block], UpdateBlockPacket::FLAG_ALL_PRIORITY);
+				$this->sendBlocks($this->getChunkPlayers((int) $pos->x >> 4, (int) $pos->z >> 4), [$block], UpdateBlockPacket::FLAG_ALL_PRIORITY);
 				unset($this->chunkCache[$index]);
 
 				// 反矿透：客户端收到的是混淆后的区块。方块被移除后，六个面会新暴露，
@@ -2256,7 +2256,7 @@ class Level implements ChunkManager, Metadatable{
 				$this->changedBlocks[$index][Level::blockHash($block->x, $block->y, $block->z)] = clone $block;
 			}
 
-			foreach($this->getChunkLoaders($pos->x >> 4, $pos->z >> 4) as $loader){
+			foreach($this->getChunkLoaders((int) $pos->x >> 4, (int) $pos->z >> 4) as $loader){
 				$loader->onBlockChanged($block);
 			}
 
@@ -2292,7 +2292,7 @@ class Level implements ChunkManager, Metadatable{
 		$itemTag->setName("Item");
 
 		if($item->getId() > 0 and $item->getCount() > 0){
-			$itemEntity = Entity::createEntity("Item", $this->getChunk($source->getX() >> 4, $source->getZ() >> 4, true), new CompoundTag("", [
+			$itemEntity = Entity::createEntity("Item", $this->getChunk((int) $source->getX() >> 4, (int) $source->getZ() >> 4, true), new CompoundTag("", [
 				"Pos" => new ListTag("Pos", [
 					new DoubleTag("", $source->getX()),
 					new DoubleTag("", $source->getY()),
@@ -2445,7 +2445,7 @@ class Level implements ChunkManager, Metadatable{
 		}
 
 		if($createParticles){
-			$players = $this->getChunkPlayers($target->x >> 4, $target->z >> 4);
+			$players = $this->getChunkPlayers((int) $target->x >> 4, (int) $target->z >> 4);
 			/*if($player !== null){
 				unset($players[$player->getLoaderId()]);
 			}*/
@@ -2668,7 +2668,7 @@ class Level implements ChunkManager, Metadatable{
 				}
 			}
 
-			Tile::createTile("Sign", $this->getChunk($block->x >> 4, $block->z >> 4), $nbt);
+			Tile::createTile("Sign", $this->getChunk((int) $block->x >> 4, (int) $block->z >> 4), $nbt);
 		}
 		if ($player != null && $player->isCreative()) {
 			$item->setCount($item->getCount());
@@ -2820,10 +2820,10 @@ class Level implements ChunkManager, Metadatable{
 	 * @return Tile
 	 */
 	public function getTile(Vector3 $pos){
-		$chunk = $this->getChunk($pos->x >> 4, $pos->z >> 4, false);
+		$chunk = $this->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, false);
 
 		if($chunk !== null){
-			return $chunk->getTile($pos->x & 0x0f, $pos->y & 0xff, $pos->z & 0x0f);
+			return $chunk->getTile(((int) $pos->x & 0x0f), ((int) $pos->y & 0xff), ((int) $pos->z & 0x0f));
 		}
 
 		return null;
@@ -3709,7 +3709,7 @@ class Level implements ChunkManager, Metadatable{
 			]),
 		]);
 
-		$chunk = $this->getChunk($pos->x >> 4, $pos->z >> 4, false);
+		$chunk = $this->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, false);
 
 		$lightning = new Lightning($chunk, $nbt);
 		$lightning->spawnToAll();
@@ -3744,7 +3744,7 @@ class Level implements ChunkManager, Metadatable{
 				"Experience" => new LongTag("Experience", $exp),
 			]);
 
-			$chunk = $this->getChunk($pos->x >> 4, $pos->z >> 4, false);
+			$chunk = $this->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, false);
 
 			$expOrb = new XPOrb($chunk, $nbt);
 			$expOrb->spawnToAll();
@@ -4085,7 +4085,7 @@ class Level implements ChunkManager, Metadatable{
 			throw new LevelException("Invalid Tile level");
 		}
 		$this->tiles[$tile->getId()] = $tile;
-		$this->clearChunkCache($tile->getX() >> 4, $tile->getZ() >> 4);
+		$this->clearChunkCache((int) $tile->getX() >> 4, (int) $tile->getZ() >> 4);
 	}
 
 	/**
@@ -4100,7 +4100,7 @@ class Level implements ChunkManager, Metadatable{
 
 		unset($this->tiles[$tile->getId()]);
 		unset($this->updateTiles[$tile->getId()]);
-		$this->clearChunkCache($tile->getX() >> 4, $tile->getZ() >> 4);
+		$this->clearChunkCache((int) $tile->getX() >> 4, (int) $tile->getZ() >> 4);
 	}
 
 	/**
@@ -4288,8 +4288,8 @@ class Level implements ChunkManager, Metadatable{
 	 * @return bool
 	 */
 	public function isSpawnChunk($X, $Z){
-		$spawnX = $this->provider->getSpawn()->getX() >> 4;
-		$spawnZ = $this->provider->getSpawn()->getZ() >> 4;
+		$spawnX = (int) $this->provider->getSpawn()->getX() >> 4;
+		$spawnZ = (int) $this->provider->getSpawn()->getZ() >> 4;
 
 		return abs($X - $spawnX) <= 1 and abs($Z - $spawnZ) <= 1;
 	}

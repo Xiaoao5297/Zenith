@@ -87,7 +87,7 @@ class LeashKnot extends Entity{
 			return $knot;
 		}
 
-		$chunk = $level->getChunk($fence->getX() >> 4, $fence->getZ() >> 4, true);
+		$chunk = $level->getChunk((int) $fence->getX() >> 4, (int) $fence->getZ() >> 4, true);
 		if(!($chunk instanceof FullChunk)){
 			return null;
 		}
