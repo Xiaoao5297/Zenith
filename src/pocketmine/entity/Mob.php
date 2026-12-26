@@ -4,6 +4,9 @@ namespace pocketmine\entity;
 
 use pocketmine\entity\ai\behavior\Behavior;
 use pocketmine\entity\ai\behavior\FloatGoal;
+use pocketmine\entity\ai\control\GoalSelector;
+use pocketmine\entity\ai\control\JumpControl;
+use pocketmine\entity\ai\control\LookControl;
 use pocketmine\entity\ai\control\MoveControl;
 use pocketmine\entity\ai\navigation\NodeEvaluator;
 use pocketmine\entity\ai\navigation\PathNavigate;
@@ -39,10 +42,10 @@ abstract class Mob extends Creature{
 	 */
 	protected $stepHeight = 1.0;
 
-	/** @var Behavior[] 按优先级排序 */
+	/** @var Behavior[] 兼容旧子类/测试直接读取的属性镜像 */
 	protected $behaviors = [];
 
-	/** @var Behavior[] 当前正在运行的行为 */
+	/** @var Behavior[] 当前正在运行的行为（与 GoalSelector 同步） */
 	protected $runningBehaviors = [];
 
 	/** @var Behavior|null 当前优先级最高的行为（兼容旧接口） */
@@ -57,14 +60,46 @@ abstract class Mob extends Creature{
 	/** @var bool 当前是否有行为在控制视线（避免寻路覆盖 lookAt） */
 	private $lookControlled = false;
 
+	/** @var GoalSelector|null 行动行为仲裁器 */
+	private $goalSelector = null;
+
+	/** @var GoalSelector|null 目标选择仲裁器（独立于行动列表） */
+	private $targetSelector = null;
+
 	/** @var PathNavigate|null */
 	private $navigator = null;
 
 	/** @var MoveControl|null 懒加载：行为/寻路只声明目标，motion 由它统一施加 */
 	private $moveControl = null;
 
+	/** @var JumpControl|null 懒加载：统一跳跃意图控制 */
+	private $jumpControl = null;
+
+	/** @var LookControl|null 懒加载：统一头部与视角控制 */
+	private $lookControl = null;
+
+	/** @var NodeEvaluator|null 复用的地形评估器（随 Level 切换重建） */
+	private $nodeEvaluator = null;
+
+	/** @var Level|null 与 $nodeEvaluator 绑定的世界实例 */
+	private $nodeEvaluatorLevel = null;
+
 	/** @var int 上一次由 moveInDirection() 写入 motion 的 tick */
 	private $lastMoveTick = -1;
+
+	public function getGoalSelector() : GoalSelector{
+		if($this->goalSelector === null){
+			$this->goalSelector = new GoalSelector();
+		}
+		return $this->goalSelector;
+	}
+
+	public function getTargetSelector() : GoalSelector{
+		if($this->targetSelector === null){
+			$this->targetSelector = new GoalSelector();
+		}
+		return $this->targetSelector;
+	}
 
 	public function getNavigator() : PathNavigate{
 		if($this->navigator === null){
@@ -78,6 +113,20 @@ abstract class Mob extends Creature{
 			$this->moveControl = new MoveControl($this);
 		}
 		return $this->moveControl;
+	}
+
+	public function getJumpControl() : JumpControl{
+		if($this->jumpControl === null){
+			$this->jumpControl = new JumpControl($this);
+		}
+		return $this->jumpControl;
+	}
+
+	public function getLookControl() : LookControl{
+		if($this->lookControl === null){
+			$this->lookControl = new LookControl($this);
+		}
+		return $this->lookControl;
 	}
 
 	public function initEntity(){
@@ -102,21 +151,20 @@ abstract class Mob extends Creature{
 			if($this->navigator !== null){
 				$this->navigator->clearPath();
 			}
+			if($this->jumpControl !== null){
+				$this->jumpControl->clear();
+			}
+			if($this->lookControl !== null){
+				$this->lookControl->clear();
+			}
 			return parent::onUpdate($currentTick);
 		}
 
 		if($this->behaviorsEnabled){
-			// 没有 look 行为接管时，头以 10°/tick 慢慢回到身体朝向
-			// （对应原版 EntityLookHelper：rotationYawHead 向 renderYawOffset 靠拢）。
-			if($this->headYaw === null){
-				$this->headYaw = $this->yaw;
-			}
-			$this->headYaw = self::turnTowardAngle($this->headYaw, $this->yaw, 10.0);
-
 			$this->tickBehaviors();
 		}
 
-		// 导航更新（在 Behavior 更新之后、父类更新之前应用 motion）
+		// 导航更新（在 Behavior 更新之后、物理步进之前输出移动目标）
 		if($this->navigator !== null){
 			$this->navigator->update();
 		}
@@ -126,21 +174,36 @@ abstract class Mob extends Creature{
 			$this->moveControl->tick();
 		}
 
-		$return = parent::onUpdate($currentTick);
-		// 生物和玩家之间没有实体碰撞（Entity::move 只解算方块），
-		// 生物可以走进玩家身体里，第一人称相机就会落在模型内部，
-		// 客户端会把被近裁剪面切开的黑色模型渲染成「糊在准心上的黑色三角」。
-		// 这里在移动之后把生物从玩家身上水平推开，保证相机不会进模型。
-		if(!$this->closed and $this->isAlive()){
-			$this->pushAwayFromPlayers();
+		// 统一视线层：平滑更新 headYaw/pitch，避免停留期微抖或头身分离僵硬。
+		if($this->behaviorsEnabled){
+			$this->getLookControl()->tick($this->lookControlled);
 		}
+
+		$return = parent::onUpdate($currentTick);
 
 		// Entity::onUpdate() 的默认返回值通常为 false；Level 会据此把实体从
 		// updateEntities 移除，只有随机区块 tick 才会重新 scheduleUpdate()。
-		// 结果就是移动中的生物只在区块被随机选中时更新一次，客户端看到的是
-		// 固定间隔的“弹一下/跳一下”。活着的生物必须每 tick 留在更新队列里，
-		// 与 InCore / 原版一致（InCore 在移动后直接置 $hasUpdate = true）。
+		// 活着的生物必须每 tick 留在更新队列里，与原版一致。
 		return $return || !$this->closed;
+	}
+
+	/**
+	 * 物理步进前消费跳跃意图。
+	 */
+	protected function beforeTravel() : void{
+		if($this->jumpControl !== null){
+			$this->jumpControl->tick();
+		}
+	}
+
+	/**
+	 * 物理步进后、Entity::updateMovement() 发包前执行玩家分离推离，
+	 * 确保客户端收到的坐标已经是合法的推离后位置，消除 1 tick 穿模回弹。
+	 */
+	protected function afterTravel() : void{
+		if(!$this->closed and $this->isAlive()){
+			$this->pushAwayFromPlayers();
+		}
 	}
 
 	/**
@@ -230,91 +293,35 @@ abstract class Mob extends Creature{
 	}
 
 	/**
-	 * 按“优先级 + 控制位”选择行为。
-	 * 控制位不重叠的行为可以同时运行，例如边走边看。
+	 * 依次更新 targetSelector 与 goalSelector，并同步兼容镜像字段。
 	 */
 	private function tickBehaviors() : void{
-		$running = $this->runningBehaviors;
-
-		// 1. 停止已经失效的行为
-		foreach($running as $index => $behavior){
-			if(!$behavior->canContinue()){
-				$behavior->onEnd();
-				unset($running[$index]);
-			}
-		}
-		$running = array_values($running);
-
-		// 2. 按优先级尝试启动新行为
-		foreach($this->behaviors as $behavior){
-			if(in_array($behavior, $running, true)){
-				continue;
-			}
-			if(!$this->canStartBehavior($behavior, $running)){
-				continue;
-			}
-			if(!$behavior->shouldStart()){
-				continue;
-			}
-
-			// 高优先级行为可以打断低优先级、且允许打断的行为
-			foreach($running as $index => $other){
-				if(($other->getControlFlags() & $behavior->getControlFlags()) !== 0 and $other->getPriority() > $behavior->getPriority()){
-					$other->onEnd();
-					unset($running[$index]);
-				}
-			}
-			$running = array_values($running);
-
-			$behavior->onStart();
-			$running[] = $behavior;
+		if($this->targetSelector !== null){
+			$this->targetSelector->tick();
 		}
 
-		// 3. 更新所有正在运行的行为
-		foreach($running as $behavior){
-			$behavior->onTick();
-		}
-
-		$this->runningBehaviors = $running;
-		$this->currentBehavior = null;
-		$this->lookControlled = false;
-		foreach($running as $behavior){
-			if($this->currentBehavior === null or $behavior->getPriority() < $this->currentBehavior->getPriority()){
-				$this->currentBehavior = $behavior;
-			}
-			if(($behavior->getControlFlags() & Behavior::CONTROL_LOOK) !== 0){
-				$this->lookControlled = true;
-			}
-		}
-	}
-
-	/**
-	 * 判断候选行为能否与当前行为共存。
-	 * 同优先级或更高优先级的行为必须控制位不冲突；
-	 * 低优先级行为只有在 canInterrupt() 为 true 时才会被抢占。
-	 */
-	private function canStartBehavior(Behavior $candidate, array $running) : bool{
-		foreach($running as $other){
-			if(($other->getControlFlags() & $candidate->getControlFlags()) === 0){
-				continue;
-			}
-			if($other->getPriority() <= $candidate->getPriority()){
-				return false;
-			}
-			if(!$other->canInterrupt()){
-				return false;
-			}
-		}
-		return true;
+		$selector = $this->getGoalSelector();
+		$selector->tick();
+		$this->syncSelectorState($selector);
 	}
 
 	private function stopAllBehaviors() : void{
-		foreach($this->runningBehaviors as $behavior){
-			$behavior->onEnd();
+		if($this->targetSelector !== null){
+			$this->targetSelector->stopAll();
+		}
+		if($this->goalSelector !== null){
+			$this->goalSelector->stopAll();
 		}
 		$this->runningBehaviors = [];
 		$this->currentBehavior = null;
 		$this->lookControlled = false;
+	}
+
+	private function syncSelectorState(GoalSelector $selector) : void{
+		$this->behaviors = $selector->getGoals();
+		$this->runningBehaviors = $selector->getRunningGoals();
+		$this->currentBehavior = $selector->getCurrentGoal();
+		$this->lookControlled = $selector->isControlFlagActive(Behavior::CONTROL_LOOK);
 	}
 
 	public function isLookControlled() : bool{
@@ -331,24 +338,25 @@ abstract class Mob extends Creature{
 	}
 
 	public function addBehavior(Behavior $behavior){
-		$this->behaviors[] = $behavior;
-		$this->sortBehaviors();
+		$selector = $this->getGoalSelector();
+		$selector->addGoal($behavior);
+		$this->behaviors = $selector->getGoals();
+	}
+
+	public function addTargetGoal(Behavior $behavior) : void{
+		$this->getTargetSelector()->addGoal($behavior);
 	}
 
 	public function setBehavior(int $index, Behavior $behavior){
-		$this->behaviors[$index] = $behavior;
-		$this->sortBehaviors();
+		$selector = $this->getGoalSelector();
+		$selector->setGoal($index, $behavior);
+		$this->behaviors = $selector->getGoals();
 	}
 
 	public function removeBehavior(int $index){
-		unset($this->behaviors[$index]);
-		$this->behaviors = array_values($this->behaviors);
-	}
-
-	private function sortBehaviors() : void{
-		usort($this->behaviors, function(Behavior $a, Behavior $b) : int{
-			return $a->getPriority() <=> $b->getPriority();
-		});
+		$selector = $this->getGoalSelector();
+		$selector->removeGoal($index);
+		$this->syncSelectorState($selector);
 	}
 
 	public function isBehaviorsEnabled() : bool{
@@ -361,6 +369,9 @@ abstract class Mob extends Creature{
 	 * 否则 FlyingAnimal 会把它们误判成“移动已被行为接管”。
 	 */
 	public function isMovementControlled() : bool{
+		if($this->goalSelector !== null){
+			return $this->goalSelector->isControlFlagActive(Behavior::CONTROL_MOVE);
+		}
 		foreach($this->runningBehaviors as $behavior){
 			if(($behavior->getControlFlags() & Behavior::CONTROL_MOVE) !== 0){
 				return true;
@@ -375,6 +386,12 @@ abstract class Mob extends Creature{
 			$this->stopAllBehaviors();
 			if($this->navigator !== null){
 				$this->navigator->clearPath();
+			}
+			if($this->jumpControl !== null){
+				$this->jumpControl->clear();
+			}
+			if($this->lookControl !== null){
+				$this->lookControl->clear();
 			}
 		}
 	}
@@ -405,6 +422,14 @@ abstract class Mob extends Creature{
 		}
 		$this->lastMoveTick = $this->ticksLived;
 		return true;
+	}
+
+	private function getNodeEvaluator(Level $level) : NodeEvaluator{
+		if($this->nodeEvaluator === null or $this->nodeEvaluatorLevel !== $level){
+			$this->nodeEvaluator = new NodeEvaluator($level);
+			$this->nodeEvaluatorLevel = $level;
+		}
+		return $this->nodeEvaluator;
 	}
 
 	/**
@@ -443,7 +468,7 @@ abstract class Mob extends Creature{
 		$probe = $speed + 0.5;
 		$x = $this->x + $direction->x * $probe;
 		$z = $this->z + $direction->z * $probe;
-		$evaluator = new NodeEvaluator($level);
+		$evaluator = $this->getNodeEvaluator($level);
 		$groundY = $evaluator->findGroundY($x, $this->y, $z, $this->getBodyLayers(), $this->width, max(1.2, $this->stepHeight), 1.1);
 		$blocked = false;
 		if($groundY === null){
@@ -459,8 +484,6 @@ abstract class Mob extends Creature{
 
 		// 台阶判断要用脚底的实际高度差：贴地时 y 与 floor(y) 可能差一点点，
 		// 只比较 (groundY - floor(y)) 会让生物每 tick 都触发一次跳跃。
-		// stepHeight 默认为 1.0，1 格台阶由 Entity::move() 的台阶逻辑自动抬升；
-		// 这里只在 stepHeight 不足时才用 0.42 兜底，避免叠加出反复跳跃。
 		$dx = (int) floor($x);
 		$dy = (int) floor($this->y);
 		$dz = (int) floor($z);
@@ -472,10 +495,12 @@ abstract class Mob extends Creature{
 			$stepRise = $stepTop === null ? 0.0 : $stepTop->maxY - $this->y;
 
 			if($stepUp > 0.01 and $stepUp <= $this->stepHeight + 0.001 and $stepRise >= 0.9){
-				// 提前起跳：探测列是整格台阶时，在身体还没贴上台阶侧面之前就抬起。
+				// 提前起跳：探测列是整格台阶时，通过 JumpControl 登记并在本 tick 生效。
+				$this->getJumpControl()->requestJump(self::EARLY_STEP_JUMP);
 				$this->motionY = max($this->motionY, self::EARLY_STEP_JUMP);
 			}elseif(self::needsStepJump($this->y, $groundY, $this->onGround, $inWater, $this->stepHeight)){
-				$this->motionY = 0.42;
+				$this->getJumpControl()->requestJump(JumpControl::DEFAULT_JUMP_VELOCITY);
+				$this->motionY = max($this->motionY, JumpControl::DEFAULT_JUMP_VELOCITY);
 			}
 		}elseif($groundY !== null and $groundY - $this->y < -1.1 and $this->onGround){
 			$this->motionY = -0.15;
@@ -487,13 +512,6 @@ abstract class Mob extends Creature{
 
 	/**
 	 * 是否需要为台阶起跳（兜底）。
-	 *
-	 * 生物默认 stepHeight = 1.0，1 格以内的抬升由 Entity::move() 直接处理，
-	 * 这里只在“脚底到目标地面”的高度差超过当前 stepHeight、但仍在跳跃
-	 * 可达范围（约 1.1 格）时才返回 true。
-	 *
-	 * 用脚底实际高度差而不是 (ground - floor(y))，否则贴地时的一点点浮点误差
-	 * 会被当成 1 格台阶，导致生物边走边跳。
 	 *
 	 * @param float $feetY      实体脚底 y
 	 * @param float $groundY    目标列可站立的地面 y

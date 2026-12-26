@@ -1054,7 +1054,7 @@ abstract class Entity extends Location implements Metadatable{
 
         $diffMotion = ($this->motionX - $this->lastMotionX) ** 2 + ($this->motionY - $this->lastMotionY) ** 2 + ($this->motionZ - $this->lastMotionZ) ** 2;
 
-        if($diffPosition > 0.0004 or $diffRotation > 2.25 and ($diffMotion > 0.0001 and $this->getMotion()->lengthSquared() <= 0.00001)){ //0.2 ** 2, 1.5 ** 2
+        if($diffPosition > 0.0004 or $diffRotation > 2.25 or ($diffMotion > 0.0001 and $this->getMotion()->lengthSquared() <= 0.00001)){ //0.02 ** 2, 1.5 ** 2
             $this->lastX = $this->x;
             $this->lastY = $this->y;
             $this->lastZ = $this->z;
