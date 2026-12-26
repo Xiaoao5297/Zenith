@@ -147,6 +147,7 @@ class PartialBlockSupportTestLevel extends Level{
 }
 
 class PartialBlockSupportTestEntity extends Entity{
+	public $behaviorsEnabled = false;
 
 	public function __construct(){
 		// 绕过 Entity::__construct()：测试只依赖 movement / 支撑判定字段。

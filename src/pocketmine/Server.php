@@ -405,6 +405,9 @@ class Server{
 	public $skyworldx = 0;
 	public $skyworldy = 64;
 	public $skyworldz = 0;
+
+	/** @var MapData */
+	public $MapData = null;
 	public $weatherRandomDurationMin = 6000;
 	public $weatherRandomDurationMax = 12000;
 	public $lookup = [];

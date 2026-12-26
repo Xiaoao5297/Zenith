@@ -41,6 +41,7 @@ class MovePlayerPacketV84 extends DataPacketV84{
 	public $pitch;
 	public $mode = self::MODE_NORMAL;
 	public $onGround;
+	public $teleport = false;
 
 	public function clean(){
 		$this->teleport = false;

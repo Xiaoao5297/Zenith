@@ -153,6 +153,7 @@ class MobE2ETestLevel extends \pocketmine\level\Level{
 }
 
 class MobE2ETestPlayer extends \pocketmine\Player{
+	public $health = 20;
 	public function __construct(float $x, float $y, float $z){
 		$this->closed = false;
 		$this->x = $x;
@@ -170,6 +171,8 @@ class MobE2ETestPlayer extends \pocketmine\Player{
 class MobE2ETestMob extends \pocketmine\entity\Mob{
 
 	public $forceWater = false;
+	public $health = 20;
+	public $maxHealth = 20;
 
 	public function __construct(MobE2ETestLevel $level, float $x, float $y, float $z){
 		$this->id = 1001;

@@ -35,7 +35,7 @@ port=$((20000 + ($$ % 10000)))
 printf 'server-ip=127.0.0.1\nserver-port=%d\nlevel-name=world\nlevel-type=void\nenable-query=false\nenable-rcon=false\n' "$port" > "$tmp/server.properties"
 mkdir -p "$tmp/plugins"
 
-"$php_bin" src/pocketmine/PocketMine.php --data="$tmp" --plugins="$tmp/plugins" --no-wizard > "$tmp/out.log" 2>&1 &
+"$php_bin" -d error_reporting=-1 -d display_errors=1 -d display_startup_errors=1 src/pocketmine/PocketMine.php --data="$tmp" --plugins="$tmp/plugins" --no-wizard > "$tmp/out.log" 2>&1 &
 pid=$!
 
 ready=0

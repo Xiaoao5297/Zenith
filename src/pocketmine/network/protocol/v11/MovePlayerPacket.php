@@ -49,6 +49,7 @@ class MovePlayerPacket extends DataPacket{
 	public $pitch;
 	public $mode = self::MODE_NORMAL;
 	public $onGround;
+	public $teleport = false;
 
 	public function clean(){
 		$this->teleport = \false;

@@ -58,6 +58,7 @@ class SessionManager{
 	private const OFFLINE_REQUEST_LIMIT = 128;
 	private $discoveryRemaining = self::OFFLINE_REQUEST_LIMIT;
 	private $handshakeRemaining = self::OFFLINE_REQUEST_LIMIT;
+	private $serverId;
 
 	protected $packetPool = [];
 
