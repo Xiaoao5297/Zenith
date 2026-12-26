@@ -21,7 +21,7 @@ class LoginPacket extends DataPacket{
 	public $skin = null;
 
 	public function decode(){
-		$this->username = $this->getString();
+		$this->username = (string) $this->getString();
 		// 限制用户名长度，防止内存/日志攻击
 		if(strlen($this->username) > 32){
 			$this->username = substr($this->username, 0, 32);
@@ -34,16 +34,16 @@ class LoginPacket extends DataPacket{
 		}
 		$this->clientId = $this->getLong();
 		$this->clientUUID = $this->getUUID();
-		$this->serverAddress = $this->getString();
-		$this->clientSecret = $this->getString();
+		$this->serverAddress = (string) $this->getString();
+		$this->clientSecret = (string) $this->getString();
 		if(ProtocolCompatibility::isProtocol012((int) $this->protocol1)){
 			// 0.12 皮肤格式: slim标志 + 皮肤数据
 			$this->slim = $this->getByte() > 0;
 			$this->skinName = $this->slim ? "Standard_Alex" : "Standard_Steve";
-			$this->skin = $this->getString();
+			$this->skin = (string) $this->getString();
 		}else{
-			$this->skinName = $this->getString();
-			$this->skin = $this->getString();
+			$this->skinName = (string) $this->getString();
+			$this->skin = (string) $this->getString();
 		}
 	}
 

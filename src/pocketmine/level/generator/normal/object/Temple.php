@@ -376,9 +376,9 @@ class Temple extends PopulatorObject{
             return;
         }
 
-        $chunk = $this->level->getChunk($x >> 4, $z >> 4);
+        $chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
         if($chunk !== null){
-            $chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, self::CHEST_MARKER);
+            $chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, self::CHEST_MARKER);
         }
     }
 

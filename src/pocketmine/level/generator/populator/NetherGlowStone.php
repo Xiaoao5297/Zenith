@@ -18,8 +18,8 @@ class NetherGlowStone extends Populator{
 		$type = new OreType(new Glowstone(), 1, 20, 128, 10);
 		$ore = new ObjectOre($random, $type);
 		for($i = 0; $i < $ore->type->clusterCount; ++$i){
-			$x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
-			$z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
+			$x = $random->nextRange((int) $chunkX << 4, ((int) $chunkX << 4) + 15);
+			$z = $random->nextRange((int) $chunkZ << 4, ((int) $chunkZ << 4) + 15);
 			$y = $this->getHighestWorkableBlock($x, $z);
 			$ore->placeObject($level, $x, $y, $z);
 		}

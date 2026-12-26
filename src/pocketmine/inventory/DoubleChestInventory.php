@@ -93,7 +93,7 @@ class DoubleChestInventory extends ChestInventory implements InventoryHolder{
 			$pk->case1 = 1;
 			$pk->case2 = 2;
 			if(($level = $this->right->getHolder()->getLevel()) instanceof Level){
-				$level->addChunkPacket($this->right->getHolder()->getX() >> 4, $this->right->getHolder()->getZ() >> 4, $pk);
+				$level->addChunkPacket((int) $this->right->getHolder()->getX() >> 4, (int) $this->right->getHolder()->getZ() >> 4, $pk);
 			}
 		}
 	}
@@ -107,7 +107,7 @@ class DoubleChestInventory extends ChestInventory implements InventoryHolder{
 			$pk->case1 = 1;
 			$pk->case2 = 0;
 			if(($level = $this->right->getHolder()->getLevel()) instanceof Level){
-				$level->addChunkPacket($this->right->getHolder()->getX() >> 4, $this->right->getHolder()->getZ() >> 4, $pk);
+				$level->addChunkPacket((int) $this->right->getHolder()->getX() >> 4, (int) $this->right->getHolder()->getZ() >> 4, $pk);
 			}
 		}
 		parent::onClose($who);

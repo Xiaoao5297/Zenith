@@ -45,8 +45,8 @@ class Well extends VariableAmountPopulator{
         if ($random->nextBoundedInt(1000) > 25)
             return; // ~1 chance / 1000 due to building limitations.
         $well = new \pocketmine\level\generator\normal\object\Well();
-        $x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
-        $z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
+        $x = $random->nextRange((int) $chunkX << 4, ((int) $chunkX << 4) + 15);
+        $z = $random->nextRange((int) $chunkZ << 4, ((int) $chunkZ << 4) + 15);
         $y = $this->getHighestWorkableBlock($x, $z) - 1;
 		
         if($well->canPlaceObject($level, $x, $y, $z, $random)){

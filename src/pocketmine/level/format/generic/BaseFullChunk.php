@@ -123,7 +123,7 @@ abstract class BaseFullChunk implements FullChunk{
 	}
 
 	protected function checkOldBiomes($data){
-		if(strlen($data) !== 256){
+		if(strlen((string) $data) !== 256){
 			return;
 		}
 
@@ -233,31 +233,31 @@ abstract class BaseFullChunk implements FullChunk{
 	}
 
 	public function getBiomeId($x, $z){
-		return ($this->biomeColors[($z << 4) + $x] & 0xFF000000) >> 24;
+		return ($this->biomeColors[((int) $z << 4) + (int) $x] & 0xFF000000) >> 24;
 	}
 
 	public function setBiomeId($x, $z, $biomeId){
 		$this->setChanged();
-		$this->biomeColors[($z << 4) + $x] = ($this->biomeColors[($z << 4) + $x] & 0xFFFFFF) | ($biomeId << 24);
+		$this->biomeColors[((int) $z << 4) + (int) $x] = ($this->biomeColors[((int) $z << 4) + (int) $x] & 0xFFFFFF) | ((int) $biomeId << 24);
 	}
 
 	public function getBiomeColor($x, $z){
-		$color = $this->biomeColors[($z << 4) + $x] & 0xFFFFFF;
+		$color = $this->biomeColors[((int) $z << 4) + (int) $x] & 0xFFFFFF;
 
 		return [$color >> 16, ($color >> 8) & 0xFF, $color & 0xFF];
 	}
 
 	public function setBiomeColor($x, $z, $R, $G, $B){
 		$this->setChanged();
-		$this->biomeColors[($z << 4) + $x] = ($this->biomeColors[($z << 4) + $x] & 0xFF000000) | (($R & 0xFF) << 16) | (($G & 0xFF) << 8) | ($B & 0xff);
+		$this->biomeColors[((int) $z << 4) + (int) $x] = ($this->biomeColors[((int) $z << 4) + (int) $x] & 0xFF000000) | ((((int) $R) & 0xFF) << 16) | ((((int) $G) & 0xFF) << 8) | (((int) $B) & 0xff);
 	}
 
 	public function getHeightMap($x, $z){
-		return $this->heightMap[($z << 4) + $x];
+		return $this->heightMap[((int) $z << 4) + (int) $x];
 	}
 
 	public function setHeightMap($x, $z, $value){
-		$this->heightMap[($z << 4) + $x] = $value;
+		$this->heightMap[((int) $z << 4) + (int) $x] = $value;
 	}
 
 	public function recalculateHeightMap(){
@@ -354,7 +354,7 @@ abstract class BaseFullChunk implements FullChunk{
 
 	public function addTile(Tile $tile){
 		$this->tiles[$tile->getId()] = $tile;
-		if(isset($this->tileList[$index = (($tile->z & 0x0f) << 12) | (($tile->x & 0x0f) << 8) | ($tile->y & 0xff)]) and $this->tileList[$index] !== $tile){
+		if(isset($this->tileList[$index = ((((int) $tile->z) & 0x0f) << 12) | ((((int) $tile->x) & 0x0f) << 8) | (((int) $tile->y) & 0xff)]) and $this->tileList[$index] !== $tile){
 			$this->tileList[$index]->close();
 		}
 		$this->tileList[$index] = $tile;
@@ -365,7 +365,7 @@ abstract class BaseFullChunk implements FullChunk{
 
 	public function removeTile(Tile $tile){
 		unset($this->tiles[$tile->getId()]);
-		unset($this->tileList[(($tile->z & 0x0f) << 12) | (($tile->x & 0x0f) << 8) | ($tile->y & 0xff)]);
+		unset($this->tileList[((((int) $tile->z) & 0x0f) << 12) | ((((int) $tile->x) & 0x0f) << 8) | (((int) $tile->y) & 0xff)]);
 		if($this->isInit){
 			$this->setChanged();
 		}
@@ -384,7 +384,7 @@ abstract class BaseFullChunk implements FullChunk{
 	}
 
 	public function getTile($x, $y, $z){
-		$index = ($z << 12) | ($x << 8) | $y;
+		$index = (((int) $z << 12) | ((int) $x << 8) | (int) $y);
 		return isset($this->tileList[$index]) ? $this->tileList[$index] : null;
 	}
 

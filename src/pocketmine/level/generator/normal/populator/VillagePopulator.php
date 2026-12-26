@@ -223,8 +223,8 @@ class VillagePopulator extends Populator{
 			return $marked;
 		}
 
-		$chunkX = $x >> 4;
-		$chunkZ = $z >> 4;
+		$chunkX = (int) $x >> 4;
+		$chunkZ = (int) $z >> 4;
 		$regionX = self::regionCoord($chunkX, self::REGION_SIZE);
 		$regionZ = self::regionCoord($chunkZ, self::REGION_SIZE);
 		$radiusSq = $radius * $radius;
@@ -284,18 +284,18 @@ class VillagePopulator extends Populator{
 		return [
 			"chunkX" => $chunkX,
 			"chunkZ" => $chunkZ,
-			"centerX" => ($chunkX << 4) + 2,
-			"centerZ" => ($chunkZ << 4) + 2,
-			"biomeCheckX" => ($chunkX << 4) + 8,
-			"biomeCheckZ" => ($chunkZ << 4) + 8,
+			"centerX" => ((int) $chunkX << 4) + 2,
+			"centerZ" => ((int) $chunkZ << 4) + 2,
+			"biomeCheckX" => ((int) $chunkX << 4) + 8,
+			"biomeCheckZ" => ((int) $chunkZ << 4) + 8,
 			"biomeId" => $biomeId,
 		];
 	}
 
 	private function getVillageChunkScore(int $seed, int $chunkX, int $chunkZ) : int{
 		$selector = $this->getBiomeSelector($seed);
-		$centerX = ($chunkX << 4) + 8;
-		$centerZ = ($chunkZ << 4) + 8;
+		$centerX = ((int) $chunkX << 4) + 8;
+		$centerZ = ((int) $chunkZ << 4) + 8;
 		$centerBiomeId = $selector->pickBiome($centerX, $centerZ)->getId();
 		if(!$this->isVillageBiome($centerBiomeId)){
 			return 0;
@@ -314,7 +314,7 @@ class VillagePopulator extends Populator{
 	}
 
 	private function getVillageBiomeIdForChunk(int $seed, int $chunkX, int $chunkZ) : int{
-		return $this->getBiomeSelector($seed)->pickBiome(($chunkX << 4) + 8, ($chunkZ << 4) + 8)->getId();
+		return $this->getBiomeSelector($seed)->pickBiome(((int) $chunkX << 4) + 8, ((int) $chunkZ << 4) + 8)->getId();
 	}
 
 	private function isVillageBiome(int $biomeId) : bool{
@@ -672,16 +672,16 @@ class VillagePopulator extends Populator{
 			return false;
 		}
 
-		$minChunkX = ($originX >> 4) - self::POPULATION_WINDOW_RADIUS_CHUNKS;
-		$maxChunkX = ($originX >> 4) + self::POPULATION_WINDOW_RADIUS_CHUNKS;
-		$minChunkZ = ($originZ >> 4) - self::POPULATION_WINDOW_RADIUS_CHUNKS;
-		$maxChunkZ = ($originZ >> 4) + self::POPULATION_WINDOW_RADIUS_CHUNKS;
+		$minChunkX = ((int) $originX >> 4) - self::POPULATION_WINDOW_RADIUS_CHUNKS;
+		$maxChunkX = ((int) $originX >> 4) + self::POPULATION_WINDOW_RADIUS_CHUNKS;
+		$minChunkZ = ((int) $originZ >> 4) - self::POPULATION_WINDOW_RADIUS_CHUNKS;
+		$maxChunkZ = ((int) $originZ >> 4) + self::POPULATION_WINDOW_RADIUS_CHUNKS;
 
 		return
-			($bounds[0] >> 4) >= $minChunkX &&
-			($bounds[1] >> 4) <= $maxChunkX &&
-			($bounds[2] >> 4) >= $minChunkZ &&
-			($bounds[3] >> 4) <= $maxChunkZ;
+			((int) $bounds[0] >> 4) >= $minChunkX &&
+			((int) $bounds[1] >> 4) <= $maxChunkX &&
+			((int) $bounds[2] >> 4) >= $minChunkZ &&
+			((int) $bounds[3] >> 4) <= $maxChunkZ;
 	}
 
 	private function intersects(array $candidate, array $occupied) : bool{
@@ -715,8 +715,8 @@ class VillagePopulator extends Populator{
 					$localX = ($hash >> 11) & 0x0f;
 					$localZ = ($hash >> 7) & 0x0f;
 					$localY = $hash & 0x7f;
-					$centerX = ($chunkX << 4) + $localX;
-					$centerZ = ($chunkZ << 4) + $localZ;
+					$centerX = ((int) $chunkX << 4) + $localX;
+					$centerZ = ((int) $chunkZ << 4) + $localZ;
 					$dx = $x - $centerX;
 					$dz = $z - $centerZ;
 					if(($dx * $dx + $dz * $dz) <= $radiusSq){
@@ -1046,13 +1046,13 @@ class VillagePopulator extends Populator{
 	}
 
 	private function getLoadedSurfaceY(ChunkManager $level, int $x, int $z) : int{
-		$chunk = $level->getChunk($x >> 4, $z >> 4);
+		$chunk = $level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk === null || !method_exists($chunk, "getBlockId")){
 			return -1;
 		}
 
-		$localX = $x & 0x0f;
-		$localZ = $z & 0x0f;
+		$localX = (int) $x & 0x0f;
+		$localZ = (int) $z & 0x0f;
 		for($y = 127; $y >= 0; --$y){
 			$id = $chunk->getBlockId($localX, $y, $localZ);
 			if(!$this->isIgnoredSurfaceBlock($id)){
@@ -1068,12 +1068,12 @@ class VillagePopulator extends Populator{
 			return Block::AIR;
 		}
 
-		$chunk = $level->getChunk($x >> 4, $z >> 4);
+		$chunk = $level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk === null || !method_exists($chunk, "getBlockId")){
 			return Block::AIR;
 		}
 
-		return $chunk->getBlockId($x & 0x0f, $y & 0x7f, $z & 0x0f);
+		return $chunk->getBlockId((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f);
 	}
 
 	private function hasGeneratedVillageClearance(ChunkManager $level, int $x, int $baseY, int $z) : bool{
@@ -1114,8 +1114,8 @@ class VillagePopulator extends Populator{
 	}
 
 	private function terraformVillageArea(int $centerX, int $baseY, int $centerZ, string $villageType = "plains"){
-		$centerChunkX = $centerX >> 4;
-		$centerChunkZ = $centerZ >> 4;
+		$centerChunkX = (int) $centerX >> 4;
+		$centerChunkZ = (int) $centerZ >> 4;
 		// 根据村庄类型选择合适的地表方块和填充方块
 		switch($villageType){
 			case "desert":
@@ -1154,8 +1154,8 @@ class VillagePopulator extends Populator{
 			for($zz = -self::TERRAFORM_RADIUS; $zz <= self::TERRAFORM_RADIUS; ++$zz){
 				$worldX = $centerX + $xx;
 				$worldZ = $centerZ + $zz;
-				$chunkX = $worldX >> 4;
-				$chunkZ = $worldZ >> 4;
+				$chunkX = (int) $worldX >> 4;
+				$chunkZ = (int) $worldZ >> 4;
 				if(
 					abs($chunkX - $centerChunkX) > self::POPULATION_WINDOW_RADIUS_CHUNKS ||
 					abs($chunkZ - $centerChunkZ) > self::POPULATION_WINDOW_RADIUS_CHUNKS
@@ -1220,14 +1220,14 @@ class VillagePopulator extends Populator{
 	}
 
 	private function applyDesertVillagePalette(int $centerX, int $baseY, int $centerZ){
-		$centerChunkX = $centerX >> 4;
-		$centerChunkZ = $centerZ >> 4;
+		$centerChunkX = (int) $centerX >> 4;
+		$centerChunkZ = (int) $centerZ >> 4;
 		for($xx = -self::TERRAFORM_RADIUS; $xx <= self::TERRAFORM_RADIUS; ++$xx){
 			for($zz = -self::TERRAFORM_RADIUS; $zz <= self::TERRAFORM_RADIUS; ++$zz){
 				$worldX = $centerX + $xx;
 				$worldZ = $centerZ + $zz;
-				$chunkX = $worldX >> 4;
-				$chunkZ = $worldZ >> 4;
+				$chunkX = (int) $worldX >> 4;
+				$chunkZ = (int) $worldZ >> 4;
 				if(
 					abs($chunkX - $centerChunkX) > self::POPULATION_WINDOW_RADIUS_CHUNKS ||
 					abs($chunkZ - $centerChunkZ) > self::POPULATION_WINDOW_RADIUS_CHUNKS
@@ -1264,8 +1264,8 @@ class VillagePopulator extends Populator{
 	}
 
 	private function applyVillageBiome(int $centerX, int $centerZ){
-		$centerChunkX = $centerX >> 4;
-		$centerChunkZ = $centerZ >> 4;
+		$centerChunkX = (int) $centerX >> 4;
+		$centerChunkZ = (int) $centerZ >> 4;
 		$biome = Biome::getBiome(Biome::VILLAGE);
 		$color = $biome->getColor();
 		$red = ($color >> 16) & 0xff;
@@ -1276,8 +1276,8 @@ class VillagePopulator extends Populator{
 			for($zz = -self::TERRAFORM_RADIUS; $zz <= self::TERRAFORM_RADIUS; ++$zz){
 				$worldX = $centerX + $xx;
 				$worldZ = $centerZ + $zz;
-				$chunkX = $worldX >> 4;
-				$chunkZ = $worldZ >> 4;
+				$chunkX = (int) $worldX >> 4;
+				$chunkZ = (int) $worldZ >> 4;
 				if(
 					abs($chunkX - $centerChunkX) > self::POPULATION_WINDOW_RADIUS_CHUNKS ||
 					abs($chunkZ - $centerChunkZ) > self::POPULATION_WINDOW_RADIUS_CHUNKS
@@ -1290,8 +1290,8 @@ class VillagePopulator extends Populator{
 					continue;
 				}
 
-				$chunk->setBiomeId($worldX & 0x0f, $worldZ & 0x0f, Biome::VILLAGE);
-				$chunk->setBiomeColor($worldX & 0x0f, $worldZ & 0x0f, $red, $green, $blue);
+				$chunk->setBiomeId((int) $worldX & 0x0f, (int) $worldZ & 0x0f, Biome::VILLAGE);
+				$chunk->setBiomeColor((int) $worldX & 0x0f, (int) $worldZ & 0x0f, $red, $green, $blue);
 			}
 		}
 	}
@@ -1329,9 +1329,9 @@ class VillagePopulator extends Populator{
 	}
 
 	private function getSurfaceScanStartY(int $x, int $z) : int{
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "getHeightMap")){
-			$height = (int) $chunk->getHeightMap($x & 0x0f, $z & 0x0f);
+			$height = (int) $chunk->getHeightMap((int) $x & 0x0f, (int) $z & 0x0f);
 			if($height > 0 && $height <= 127){
 				return $height;
 			}
@@ -1347,9 +1347,9 @@ class VillagePopulator extends Populator{
 	}
 
 	private function storeVillageMarker(int $centerX, int $baseY, int $centerZ){
-		$chunk = $this->level->getChunk($centerX >> 4, $centerZ >> 4);
+		$chunk = $this->level->getChunk((int) $centerX >> 4, (int) $centerZ >> 4);
 		if($chunk !== null){
-			$chunk->setBlockExtraData($centerX & 0x0f, $baseY & 0x7f, $centerZ & 0x0f, self::MARKER_VILLAGE_CENTER);
+			$chunk->setBlockExtraData((int) $centerX & 0x0f, (int) $baseY & 0x7f, (int) $centerZ & 0x0f, self::MARKER_VILLAGE_CENTER);
 		}
 	}
 
@@ -1451,12 +1451,12 @@ class VillagePopulator extends Populator{
 	}
 
 	private function storeMobMarker(int $x, int $y, int $z, int $marker) : bool{
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk === null){
 			return false;
 		}
 
-		$chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, $marker);
+		$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, $marker);
 		return true;
 	}
 

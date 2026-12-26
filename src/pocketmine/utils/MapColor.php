@@ -59,10 +59,10 @@ final class MapColor{
 	protected $b;
 
 	public function __construct($r, $g, $b, $a = 0xff){
-		$this->r = round($r) & 0xff;
-		$this->g = round($g) & 0xff;
-		$this->b = round($b) & 0xff;
-		$this->a = round($a) & 0xff;
+		$this->r = ((int) round($r)) & 0xff;
+		$this->g = ((int) round($g)) & 0xff;
+		$this->b = ((int) round($b)) & 0xff;
+		$this->a = ((int) round($a)) & 0xff;
 	}
 
 	/**

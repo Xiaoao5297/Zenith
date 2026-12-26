@@ -388,9 +388,9 @@ class PillagerOutpost extends PopulatorObject{
 		if(method_exists($this->level, "setBlockExtraDataAt")){
 			$this->level->setBlockExtraDataAt($x, $y, $z, $id, $data);
 		}
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, $marker);
+			$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, $marker);
 		}
 	}
 

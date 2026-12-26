@@ -88,7 +88,7 @@ class Chest extends Spawnable implements InventoryHolder, Container, Nameable{
 				$pair->checkPairing();
 			}
 			if($this->doubleInventory === null){
-				if(($pair->x + ($pair->z << 15)) > ($this->x + ($this->z << 15))){ //Order them correctly
+				if(($pair->x + ((int) $pair->z << 15)) > ($this->x + ((int) $this->z << 15))){ //Order them correctly
 					$this->doubleInventory = new DoubleChestInventory($pair, $this);
 				}else{
 					$this->doubleInventory = new DoubleChestInventory($this, $pair);

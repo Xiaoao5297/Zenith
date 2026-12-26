@@ -142,17 +142,17 @@ class MesaBiome extends BaseBiome{
 	 */
 	private function getBandAt($x, $y, $z){
 		$offset = (int) floor($this->bandNoise->getValue($x / 512.0, $z / 512.0) * 2.0 + 0.5);
-		return $this->clayBands[($y + $offset + 64) % 64];
+		return $this->clayBands[((int) ($y + $offset + 64)) % 64];
 	}
 
 	public function genTerrainBlocks(FullChunk $chunk, JavaRandom $r, $x, $z, $noiseVal){
-		$chunkX = $x & 15;
-		$chunkZ = $z & 15;
+		$chunkX = (int) $x & 15;
+		$chunkZ = (int) $z & 15;
 
 		$plateauHeight = 0.0;
 		if($this->useNoise){
-			$k = ($x & -16) + ($z & 15);
-			$l = ($z & -16) + ($x & 15);
+			$k = ((int) $x & -16) + ((int) $z & 15);
+			$l = ((int) $z & -16) + ((int) $x & 15);
 			$d2 = min(abs($noiseVal), $this->plateauNoise->getValue($k * 0.25, $l * 0.25));
 
 			if($d2 > 0.0){

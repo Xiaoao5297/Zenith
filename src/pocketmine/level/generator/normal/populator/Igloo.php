@@ -47,8 +47,8 @@ class Igloo extends VariableAmountPopulator{
         if ($random->nextBoundedInt(100) > 30)
             return;
         $igloo = new ObjectIgloo();
-        $x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
-        $z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
+        $x = $random->nextRange((int) $chunkX << 4, ((int) $chunkX << 4) + 15);
+        $z = $random->nextRange((int) $chunkZ << 4, ((int) $chunkZ << 4) + 15);
         $y = $this->getHighestWorkableBlock($x, $z) - 1;
         if ($igloo->canPlaceObject($level, $x, $y, $z, $random))
             $igloo->placeObject($level, $x, $y, $z, $random);

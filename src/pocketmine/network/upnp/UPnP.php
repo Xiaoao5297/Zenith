@@ -16,7 +16,7 @@ abstract class UPnP{
 			return false;
 		}
 		$port = (int) $port;
-		$myLocalIP = gethostbyname(trim(`hostname`));
+		$myLocalIP = gethostbyname(trim((string) `hostname`));
 		try{
 			$com = new \COM("HNetCfg.NATUPnP");
 			if($com === false or !is_object($com->StaticPortMappingCollection)){

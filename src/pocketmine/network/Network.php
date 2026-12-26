@@ -324,7 +324,7 @@ class Network {
 			if (\pocketmine\DEBUG > 1) {
 				$logger = $this->server->getLogger();
 				if ($logger instanceof MainLogger) {
-					$logger->debug("BatchPacket " . " 0x" . bin2hex($packet->payload));
+					$logger->debug("BatchPacket " . " 0x" . bin2hex((string) $packet->payload));
 					$logger->logException($e);
 				}
 			}
@@ -356,7 +356,7 @@ class Network {
 			if(\pocketmine\DEBUG > 1){
 				$logger = $this->server->getLogger();
 				if($logger instanceof MainLogger){
-					$logger->debug("V11 BatchPacket 0x" . bin2hex($packet->payload));
+					$logger->debug("V11 BatchPacket 0x" . bin2hex((string) $packet->payload));
 					$logger->logException($e);
 				}
 			}

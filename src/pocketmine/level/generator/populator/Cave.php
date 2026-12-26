@@ -717,9 +717,9 @@ class Cave extends Populator{
 	}
 
 	private function isDesertColumn(ChunkManager $level, int $x, int $z) : bool{
-		$chunk = $level->getChunk($x >> 4, $z >> 4);
+		$chunk = $level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "getBiomeId")){
-			$biome = (int) $chunk->getBiomeId($x & 0x0f, $z & 0x0f);
+			$biome = (int) $chunk->getBiomeId((int) $x & 0x0f, (int) $z & 0x0f);
 			return $biome === Biome::DESERT || $biome === Biome::DESERT_HILLS;
 		}
 		return $this->biome === Biome::DESERT || $this->biome === Biome::DESERT_HILLS;

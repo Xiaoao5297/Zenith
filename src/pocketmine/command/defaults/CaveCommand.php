@@ -138,7 +138,7 @@ class CaveCommand extends VanillaCommand{
 				$add = mt_rand(-45, 45);
 			}
 			$yaw = $yaw + $add;
-			$yaw = $yaw % 360;
+			$yaw = ((int) $yaw) % 360;
 			$yaw = $yaw >= 0 ? $yaw : 360 + $yaw;
 
 			//$i = 5 + mt_rand(0, 100) * 0.05;
@@ -153,7 +153,7 @@ class CaveCommand extends VanillaCommand{
 				//$v = $level->getBlock(new Vector3(round($this->chu($x + $m, $l * ($x2 - $x))), round($y + $this->chu($m, $l * ($y2 - $y))), round($z + $this->chu($m, $l * ($z2 - $z)))))->getId();
 				//if ($v != 0 and $v != 95)
 				$liu = mt_rand(0, 200) == 100;
-				$this->fdx(round($x + $this->chu($m, $l * ($x2 - $x))), round($y + $this->chu($m, $l * ($y2 - $y))), round($z + $this->chu($m, $l * ($z2 - $z))), $level, $liu);
+				$this->fdx((int) round($x + $this->chu($m, $l * ($x2 - $x))), (int) round($y + $this->chu($m, $l * ($y2 - $y))), (int) round($z + $this->chu($m, $l * ($z2 - $z))), $level, $liu);
 			}
 			$s1 = [$s2[0], $s2[1], $s2[2]];
 		}
@@ -195,10 +195,10 @@ class CaveCommand extends VanillaCommand{
 		for($xx = $x - 20; $xx <= $x + 20; $xx++){
 			for($zz = $z - 20; $zz <= $z + 20; $zz++){
 				for($yy = $y; $yy > $y - 4; $yy--){
-					$id = $level->getBlockIdAt($xx, $yy, $zz);
+					$id = $level->getBlockIdAt((int) $xx, (int) $yy, (int) $zz);
 					if($id == 0){
-						$level->setBlockIdAt($xx, $yy, $zz, 10);
-						$level->setBlockDataAt($xx, $yy, $zz, 0);
+						$level->setBlockIdAt((int) $xx, (int) $yy, (int) $zz, 10);
+						$level->setBlockDataAt((int) $xx, (int) $yy, (int) $zz, 0);
 					}
 				}
 			}
@@ -237,7 +237,7 @@ class CaveCommand extends VanillaCommand{
 							if($block->getId() !== 0){
 								$blastForce -= (mt_rand(1, 3) / 5 + 0.3) * $stepLen;
 								if($blastForce > 0){
-									if(!isset($affectedBlocks[$index = (\PHP_INT_SIZE === 8 ? ((($block->x) & 0xFFFFFFF) << 35) | ((($block->y) & 0x7f) << 28) | (($block->z) & 0xFFFFFFF) : ($block->x) . ":" . ($block->y) . ":" . ($block->z))])){
+									if(!isset($affectedBlocks[$index = (\PHP_INT_SIZE === 8 ? ((((int) $block->x) & 0xFFFFFFF) << 35) | ((((int) $block->y) & 0x7f) << 28) | (((int) $block->z) & 0xFFFFFFF) : ($block->x) . ":" . ($block->y) . ":" . ($block->z))])){
 										$affectedBlocks[$index] = $block;
 									}
 								}

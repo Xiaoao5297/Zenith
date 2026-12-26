@@ -109,7 +109,7 @@ class Binary{
 					$m .= self::writeLFloat($d[1]);
 					break;
 				case Entity::DATA_TYPE_STRING:
-					$m .= self::writeLShort(strlen($d[1])) . $d[1];
+					$m .= self::writeLShort(strlen((string) $d[1])) . $d[1];
 					break;
 				case Entity::DATA_TYPE_SLOT:
 					$m .= self::writeLShort($d[1][0]);
@@ -340,7 +340,7 @@ class Binary{
 	}
 
 	public static function readInt($str){
-		if(strlen($str) != 4) return 0;
+		if(strlen((string) $str) != 4) return 0;
 		if(PHP_INT_SIZE === 8){
 			return unpack("N", $str)[1] << 32 >> 32;
 		}else{

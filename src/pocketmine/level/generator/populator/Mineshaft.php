@@ -112,10 +112,10 @@ class Mineshaft extends Populator{
 
 		$this->movePiecesBelowSeaLevel($pieces, $random, 10, $type);
 		$structureBox = $this->calculateBoundingBox($pieces);
-		for($cx = $structureBox[0] >> 4; $cx <= ($structureBox[3] >> 4); ++$cx){
-			for($cz = $structureBox[2] >> 4; $cz <= ($structureBox[5] >> 4); ++$cz){
-				$x = $cx << 4;
-				$z = $cz << 4;
+		for($cx = (int) $structureBox[0] >> 4; $cx <= ((int) $structureBox[3] >> 4); ++$cx){
+			for($cz = (int) $structureBox[2] >> 4; $cz <= ((int) $structureBox[5] >> 4); ++$cz){
+				$x = (int) $cx << 4;
+				$z = (int) $cz << 4;
 				$this->activeBox = [$x, -63, $z, $x + 15, 512, $z + 15];
 				$removed = false;
 				foreach($pieces as $index => $piece){
@@ -229,8 +229,8 @@ class Mineshaft extends Populator{
 	}
 
 	private function buildPieces(int $chunkX, int $chunkZ, Random $random, string $type) : array{
-		$x = ($chunkX << 4) + 2;
-		$z = ($chunkZ << 4) + 2;
+		$x = ((int) $chunkX << 4) + 2;
+		$z = ((int) $chunkZ << 4) + 2;
 		$room = [
 			"type" => "room",
 			"box" => [$x, 50, $z, $x + 7 + self::pnxNextBoundedInt($random, 6), 54 + self::pnxNextBoundedInt($random, 6), $z + 7 + self::pnxNextBoundedInt($random, 6)],
@@ -985,10 +985,10 @@ class Mineshaft extends Populator{
 
 	private function seaFloorBlock(int $x, int $z) : array{
 		$seed = (int) $this->level->getSeed();
-		$chunkX = $x >> 4;
-		$chunkZ = $z >> 4;
-		$localX = $x & 0x0f;
-		$localZ = $z & 0x0f;
+		$chunkX = (int) $x >> 4;
+		$chunkZ = (int) $z >> 4;
+		$localX = (int) $x & 0x0f;
+		$localZ = (int) $z & 0x0f;
 		$biomeId = 0;
 		$chunk = $this->level->getChunk($chunkX, $chunkZ);
 		if($chunk !== null && method_exists($chunk, "getBiomeId")){
@@ -1008,8 +1008,8 @@ class Mineshaft extends Populator{
 	}
 
 	private function pickUnderwaterSedimentId(Simplex $noise, int $biomeId, int $chunkX, int $chunkZ, int $x, int $z) : int{
-		$worldX = ($chunkX << 4) + $x;
-		$worldZ = ($chunkZ << 4) + $z;
+		$worldX = ((int) $chunkX << 4) + $x;
+		$worldZ = ((int) $chunkZ << 4) + $z;
 		$value = $noise->noise2D($worldX, $worldZ, true);
 		switch($biomeId){
 			case 7:
@@ -1066,9 +1066,9 @@ class Mineshaft extends Populator{
 			return;
 		}
 
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, $marker);
+			$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, $marker);
 		}
 	}
 
@@ -1121,9 +1121,9 @@ class Mineshaft extends Populator{
 		if(!$this->activeContains($worldX, $worldY, $worldZ)){
 			return false;
 		}
-		$chunk = $this->level->getChunk($worldX >> 4, $worldZ >> 4);
+		$chunk = $this->level->getChunk((int) $worldX >> 4, (int) $worldZ >> 4);
 		if($chunk !== null && method_exists($chunk, "getHeightMap")){
-			return $worldY < (int) $chunk->getHeightMap($worldX & 0x0f, $worldZ & 0x0f);
+			return $worldY < (int) $chunk->getHeightMap((int) $worldX & 0x0f, (int) $worldZ & 0x0f);
 		}
 		return true;
 	}
@@ -1318,7 +1318,7 @@ class MineshaftXoroshiroRandom extends Random{
 		if($max <= 0){
 			return 0;
 		}
-		return $this->nextInt() % ($max + 1);
+		return ((int) $this->nextInt()) % ((int) ($max + 1));
 	}
 
 	public function nextBoolean(){

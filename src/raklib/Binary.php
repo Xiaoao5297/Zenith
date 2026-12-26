@@ -276,6 +276,9 @@ class Binary{
 
 	public static function writeLong($value){
 		if(PHP_INT_SIZE === 8){
+			if(is_float($value)){
+				$value = (int) $value;
+			}
 			return pack("NN", $value >> 32, $value & 0xFFFFFFFF);
 		}else{
 			$x = "";

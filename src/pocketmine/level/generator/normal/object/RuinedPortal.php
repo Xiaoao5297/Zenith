@@ -158,9 +158,9 @@ class RuinedPortal extends PopulatorObject{
 			return;
 		}
 
-		$chunk = $this->level->getChunk($wx >> 4, $wz >> 4);
+		$chunk = $this->level->getChunk((int) $wx >> 4, (int) $wz >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($wx & 0x0f, $wy & 0x7f, $wz & 0x0f, $marker);
+			$chunk->setBlockExtraData((int) $wx & 0x0f, (int) $wy & 0x7f, (int) $wz & 0x0f, $marker);
 		}
 	}
 }

@@ -69,9 +69,9 @@ abstract class DataPacket extends BinaryStream{
         
         // 0.12/0.13 使用大端short NBT长度, 0.14+ 使用小端short
         if($legacy013 or ProtocolCompatibility::usesLegacySlotFormat((int) ($this->protocol ?? 0))){
-            $this->putShort(strlen($nbt));
+            $this->putShort(strlen((string) $nbt));
         } else {
-            $this->putLShort(strlen($nbt));
+            $this->putLShort(strlen((string) $nbt));
         }
         
         $this->put($nbt);
@@ -108,7 +108,7 @@ abstract class DataPacket extends BinaryStream{
         $data = [];
         foreach($this as $k => $v){
             if($k === "buffer"){
-                $data[$k] = bin2hex($v);
+                $data[$k] = bin2hex((string) $v);
             }elseif(is_string($v) or (is_object($v) and method_exists($v, "__toString"))){
                 $data[$k] = Utils::printable((string) $v);
             }else{

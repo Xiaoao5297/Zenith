@@ -702,7 +702,7 @@ final class PnxVillagePlacer{
 		$this->villagerCount = 0;
 		$this->golemCount = 0;
 		$this->surfaceYCache = [];
-		$this->setPopulationBounds($originX >> 4, $originZ >> 4, $populationChunkRadius);
+		$this->setPopulationBounds((int) $originX >> 4, (int) $originZ >> 4, $populationChunkRadius);
 
 		$root = $this->placeFromPool([0, 0, 0], PnxVillageBlockMapper::ROTATE_NONE, $definition["entry"], $random, []);
 		if($root === null){
@@ -1314,9 +1314,9 @@ final class PnxVillagePlacer{
 	}
 
 	private function getSurfaceScanStartY(int $x, int $z) : int{
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "getHeightMap")){
-			$height = (int) $chunk->getHeightMap($x & 0x0f, $z & 0x0f);
+			$height = (int) $chunk->getHeightMap((int) $x & 0x0f, (int) $z & 0x0f);
 			if($height > 0 && $height <= 127){
 				return $height;
 			}
@@ -1377,10 +1377,10 @@ final class PnxVillagePlacer{
 		if($this->minChunkX === null || $this->maxChunkX === null || $this->minChunkZ === null || $this->maxChunkZ === null){
 			return true;
 		}
-		$minChunkX = ($this->originX + (int) $box[0]) >> 4;
-		$maxChunkX = ($this->originX + (int) $box[3]) >> 4;
-		$minChunkZ = ($this->originZ + (int) $box[2]) >> 4;
-		$maxChunkZ = ($this->originZ + (int) $box[5]) >> 4;
+		$minChunkX = ((int) ($this->originX + (int) $box[0])) >> 4;
+		$maxChunkX = ((int) ($this->originX + (int) $box[3])) >> 4;
+		$minChunkZ = ((int) ($this->originZ + (int) $box[2])) >> 4;
+		$maxChunkZ = ((int) ($this->originZ + (int) $box[5])) >> 4;
 
 		return $minChunkX >= $this->minChunkX &&
 			$maxChunkX <= $this->maxChunkX &&
@@ -1490,18 +1490,18 @@ final class PnxVillagePlacer{
 		if(method_exists($this->level, "setBlockExtraDataAt")){
 			$this->level->setBlockExtraDataAt($x, $y, $z, $id, $data);
 		}
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, $marker);
+			$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, $marker);
 		}
 	}
 
 	private function storeMobMarker(int $x, int $y, int $z, int $marker) : bool{
-		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$chunk = $this->level->getChunk((int) $x >> 4, (int) $z >> 4);
 		if($chunk === null || !method_exists($chunk, "setBlockExtraData")){
 			return false;
 		}
-		$chunk->setBlockExtraData($x & 0x0f, $y & 0x7f, $z & 0x0f, $marker);
+		$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f, $marker);
 		return true;
 	}
 }

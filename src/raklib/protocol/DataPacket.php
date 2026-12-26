@@ -42,7 +42,7 @@ abstract class DataPacket extends Packet
     {
         $length = 4;
         foreach ($this->packets as $packet) {
-            $length += $packet instanceof EncapsulatedPacket ? $packet->getTotalLength() : \strlen($packet);
+            $length += $packet instanceof EncapsulatedPacket ? $packet->getTotalLength() : \strlen((string) $packet);
         }
 
         return $length;
@@ -58,7 +58,7 @@ abstract class DataPacket extends Packet
             $data = \substr($this->buffer, $this->offset);
             $packet = EncapsulatedPacket::fromBinary($data, \false, $offset);
             $this->offset += $offset;
-            if (\strlen($packet->buffer) === 0) {
+            if (\strlen((string) $packet->buffer) === 0) {
                 break;
             }
             $this->packets[] = $packet;

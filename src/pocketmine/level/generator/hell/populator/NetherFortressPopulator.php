@@ -65,18 +65,18 @@ class NetherFortressPopulator extends Populator{
 				}
 
 				$chunkRandom = self::createChunkRandom($seed, (int) $chunkX, (int) $chunkZ);
-				$start->postProcess($level, $chunkRandom, new PmNetherBoundingBox($chunkX << 4, 1, $chunkZ << 4, ($chunkX << 4) + 15, 127, ($chunkZ << 4) + 15), (int) $chunkX, (int) $chunkZ);
+				$start->postProcess($level, $chunkRandom, new PmNetherBoundingBox((int) $chunkX << 4, 1, (int) $chunkZ << 4, ((int) $chunkX << 4) + 15, 127, ((int) $chunkZ << 4) + 15), (int) $chunkX, (int) $chunkZ);
 			}
 		}
 	}
 
 	public static function getFortressCandidate(int $seed, int $regionX, int $regionZ){
 		$random = new Random(0);
-		$random->setSeed($regionX ^ ($regionZ << 4) ^ $seed);
+		$random->setSeed((int) $regionX ^ ((int) $regionZ << 4) ^ $seed);
 		$random->nextInt();
 		$matchesSalt = $random->nextBoundedInt(3) === (self::SALT & 3);
-		$chunkX = ($regionX << 4) + self::INNER_OFFSET + $random->nextBoundedInt(self::INNER_SPAN);
-		$chunkZ = ($regionZ << 4) + self::INNER_OFFSET + $random->nextBoundedInt(self::INNER_SPAN);
+		$chunkX = ((int) $regionX << 4) + self::INNER_OFFSET + $random->nextBoundedInt(self::INNER_SPAN);
+		$chunkZ = ((int) $regionZ << 4) + self::INNER_OFFSET + $random->nextBoundedInt(self::INNER_SPAN);
 		if(!$matchesSalt){
 			return null;
 		}
@@ -84,8 +84,8 @@ class NetherFortressPopulator extends Populator{
 		return [
 			"chunkX" => $chunkX,
 			"chunkZ" => $chunkZ,
-			"centerX" => ($chunkX << 4) + 9,
-			"centerZ" => ($chunkZ << 4) + 9,
+			"centerX" => ((int) $chunkX << 4) + 9,
+			"centerZ" => ((int) $chunkZ << 4) + 9,
 		];
 	}
 
@@ -112,16 +112,16 @@ class NetherFortressPopulator extends Populator{
 			return;
 		}
 
-		$minChunkX = max($chunkX - $radius, $boundingBox->x0 >> 4);
-		$maxChunkX = min($chunkX + $radius, $boundingBox->x1 >> 4);
-		$minChunkZ = max($chunkZ - $radius, $boundingBox->z0 >> 4);
-		$maxChunkZ = min($chunkZ + $radius, $boundingBox->z1 >> 4);
+		$minChunkX = max($chunkX - $radius, (int) $boundingBox->x0 >> 4);
+		$maxChunkX = min($chunkX + $radius, (int) $boundingBox->x1 >> 4);
+		$minChunkZ = max($chunkZ - $radius, (int) $boundingBox->z0 >> 4);
+		$maxChunkZ = min($chunkZ + $radius, (int) $boundingBox->z1 >> 4);
 		$seed = $level->getSeed();
 
 		for($targetChunkX = $minChunkX; $targetChunkX <= $maxChunkX; ++$targetChunkX){
 			for($targetChunkZ = $minChunkZ; $targetChunkZ <= $maxChunkZ; ++$targetChunkZ){
 				$random = self::createChunkRandom($seed, $targetChunkX, $targetChunkZ);
-				$start->postProcess($level, $random, new PmNetherBoundingBox($targetChunkX << 4, 1, $targetChunkZ << 4, ($targetChunkX << 4) + 15, 127, ($targetChunkZ << 4) + 15), $targetChunkX, $targetChunkZ);
+				$start->postProcess($level, $random, new PmNetherBoundingBox((int) $targetChunkX << 4, 1, (int) $targetChunkZ << 4, ((int) $targetChunkX << 4) + 15, 127, ((int) $targetChunkZ << 4) + 15), $targetChunkX, $targetChunkZ);
 			}
 		}
 	}

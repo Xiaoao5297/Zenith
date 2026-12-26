@@ -177,18 +177,18 @@ class Effect{
 		switch($this->id){
 			case Effect::POISON:
 				if(($interval = (25 >> $this->amplifier)) > 0){
-					return ($this->duration % $interval) === 0;
+					return (((int) $this->duration) % $interval) === 0;
 				}
 				return true;
 			case Effect::WITHER:
 				if(($interval = (50 >> $this->amplifier)) > 0){
-					return ($this->duration % $interval) === 0;
+					return (((int) $this->duration) % $interval) === 0;
 				}
 				return true;
 			case Effect::REGENERATION:
 			case Effect::HUNGER:
 				if(($interval = (40 >> $this->amplifier)) > 0){
-					return ($this->duration % $interval) === 0;
+					return (((int) $this->duration) % $interval) === 0;
 				}
 				return true;
 			case Effect::HEALING:
@@ -196,7 +196,7 @@ class Effect{
 				return true;
 			case Effect::SATURATION:
 				if(($interval = (20 >> $this->amplifier)) > 0){
-					return ($this->duration % $interval) === 0;
+					return (((int) $this->duration) % $interval) === 0;
 				}
 				return true;
 		}
@@ -265,7 +265,7 @@ class Effect{
 	}
 
 	public function setColor($r, $g, $b){
-		$this->color = (($r & 0xff) << 16) + (($g & 0xff) << 8) + ($b & 0xff);
+		$this->color = ((((int) $r) & 0xff) << 16) + ((((int) $g) & 0xff) << 8) + (((int) $b) & 0xff);
 	}
 
 	public function add(Entity $entity, $modify = false, Effect $oldEffect = null){

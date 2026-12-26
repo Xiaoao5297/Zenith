@@ -348,8 +348,8 @@ class PopulationTask extends AsyncTask{
 		}
 		foreach($chests as $entry){
 			list($x, $y, $z, $items) = $entry;
-			$chunk = $level->getChunk($x >> 4, $z >> 4, false);
-			if($chunk === null || $chunk->getTile($x & 15, $y, $z & 15) !== null){
+			$chunk = $level->getChunk((int) $x >> 4, (int) $z >> 4, false);
+			if($chunk === null || $chunk->getTile((int) $x & 15, $y, (int) $z & 15) !== null){
 				continue;
 			}
 			$nbt = new CompoundTag("", [
@@ -372,8 +372,8 @@ class PopulationTask extends AsyncTask{
 		}
 		foreach($spawners as $entry){
 			list($x, $y, $z, $entityId) = $entry;
-			$chunk = $level->getChunk($x >> 4, $z >> 4, false);
-			if($chunk === null || $chunk->getTile($x & 15, $y, $z & 15) !== null){
+			$chunk = $level->getChunk((int) $x >> 4, (int) $z >> 4, false);
+			if($chunk === null || $chunk->getTile((int) $x & 15, $y, (int) $z & 15) !== null){
 				continue;
 			}
 			$nbt = new CompoundTag("", [

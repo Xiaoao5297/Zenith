@@ -172,7 +172,7 @@ class Decorator{
 
 	private static function timing($stage, $startTime, $startMemory, BlockPos $pos){
 		if(self::$timingCallback !== null && $startTime !== null){
-			call_user_func(self::$timingCallback, $stage, $startTime, $startMemory, $pos->x >> 4, $pos->z >> 4);
+			call_user_func(self::$timingCallback, $stage, $startTime, $startMemory, (int) $pos->x >> 4, (int) $pos->z >> 4);
 		}
 	}
 

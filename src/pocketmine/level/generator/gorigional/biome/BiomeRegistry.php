@@ -232,7 +232,7 @@ final class BiomeRegistry{
 	 */
 	public static function getBiome($id){
 		self::init();
-		$id = $id & 0xFF;
+		$id = (int) $id & 0xFF;
 		if(isset(self::$biomes[$id])){
 			return self::$biomes[$id];
 		}

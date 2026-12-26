@@ -108,7 +108,7 @@ class Hopper extends Transparent{
 			}
 		}
 
-		$t = Tile::createTile(Tile::HOPPER, $this->getLevel()->getChunk($this->x >> 4, $this->z >> 4), $nbt);
+		$t = Tile::createTile(Tile::HOPPER, $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4), $nbt);
 
 		return true;
 	}

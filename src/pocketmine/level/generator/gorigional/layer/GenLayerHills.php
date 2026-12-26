@@ -47,9 +47,9 @@ class GenLayerHills extends GenLayer{
 				$k = $parentInts[$j + 1 + ($i + 1) * $parentWidth];
 				$riverVal = $riverInts[$j + 1 + ($i + 1) * $parentWidth];
 
-				$flag = ($riverVal - 2) % 29 === 0;
+				$flag = ((int) ($riverVal - 2)) % 29 === 0;
 
-				if($k !== 0 && $riverVal >= 2 && ($riverVal - 2) % 29 === 1 && $k < 128){
+				if($k !== 0 && $riverVal >= 2 && ((int) ($riverVal - 2)) % 29 === 1 && $k < 128){
 					$mutatedID = self::getMutationForBiome($k);
 					if($mutatedID !== $k){
 						$k = $mutatedID;

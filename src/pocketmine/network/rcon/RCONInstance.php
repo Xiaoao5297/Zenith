@@ -149,7 +149,7 @@ class RCONInstance extends Thread{
 				}
 				$res = [
 					"serverStatus" => unserialize($this->serverStatus, ["allowed_classes" => false]),
-					"logger" => str_replace("\n", "\r\n", trim($this->logger->getMessages()))
+					"logger" => str_replace("\n", "\r\n", trim((string) $this->logger->getMessages()))
 				];
 				return $client->queuePacket($requestID, 0, serialize($res), self::now());
 			case 3: // Login
@@ -170,7 +170,7 @@ class RCONInstance extends Thread{
 					if($this->stop){
 						return "";
 					}
-					$this->cmd = ltrim($payload);
+					$this->cmd = ltrim((string) $payload);
 					$this->response = "";
 					$this->responseReady = false;
 					$this->waiting = true;
@@ -187,7 +187,7 @@ class RCONInstance extends Thread{
 					$this->responseReady = false;
 					return $out;
 				});
-				return $client->queuePacket($requestID, 0, str_replace("\n", "\r\n", trim($out)), self::now());
+				return $client->queuePacket($requestID, 0, str_replace("\n", "\r\n", trim((string) $out)), self::now());
 		}
 		return true;
 	}

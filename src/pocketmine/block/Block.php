@@ -1064,7 +1064,7 @@ class Block extends Position implements Metadatable{
 	 * @param int $meta
 	 */
 	final public function setDamage($meta){
-		$this->meta = $meta & 0x0f;
+		$this->meta = ((int) $meta) & 0x0f;
 	}
 
 	/**

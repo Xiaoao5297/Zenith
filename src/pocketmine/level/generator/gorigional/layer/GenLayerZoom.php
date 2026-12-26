@@ -35,20 +35,20 @@ class GenLayerZoom extends GenLayer{
 	}
 
 	protected function getIntsInternal($areaX, $areaY, $width, $height){
-		$parentX = $areaX >> 1;
-		$parentY = $areaY >> 1;
-		$parentWidth = ($width >> 1) + 2;
-		$parentHeight = ($height >> 1) + 2;
+		$parentX = (int) $areaX >> 1;
+		$parentY = (int) $areaY >> 1;
+		$parentWidth = ((int) $width >> 1) + 2;
+		$parentHeight = ((int) $height >> 1) + 2;
 
 		$parentInts = $this->parent->getInts($parentX, $parentY, $parentWidth, $parentHeight);
 
-		$outWidth = ($parentWidth - 1) << 1;
-		$outHeight = ($parentHeight - 1) << 1;
+		$outWidth = ((int) ($parentWidth - 1)) << 1;
+		$outHeight = ((int) ($parentHeight - 1)) << 1;
 
 		$tempInts = array_fill(0, $outWidth * $outHeight, 0);
 
 		for($y = 0; $y < $parentHeight - 1; $y++){
-			$index = ($y << 1) * $outWidth;
+			$index = ((int) $y << 1) * $outWidth;
 			$parentIndex = $y * $parentWidth;
 
 			$val0 = $parentInts[$parentIndex];
@@ -59,7 +59,7 @@ class GenLayerZoom extends GenLayer{
 				$val2 = $parentInts[$parentIndex + $parentWidth - 1];
 				$val3 = $parentInts[$parentIndex + $parentWidth];
 
-				$this->initChunkSeed(($x + $parentX) << 1, ($y + $parentY) << 1);
+				$this->initChunkSeed(((int) ($x + $parentX)) << 1, ((int) ($y + $parentY)) << 1);
 
 				$tempInts[$index] = $val0;
 				$tempInts[$index + $outWidth] = $this->selectRandom($val0, $val2);

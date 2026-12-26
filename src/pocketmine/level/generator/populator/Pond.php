@@ -91,8 +91,8 @@ class Pond extends Populator{
 			return;
 		}
 
-		$sourceX = $chunkX << 4;
-		$sourceZ = $chunkZ << 4;
+		$sourceX = (int) $chunkX << 4;
+		$sourceZ = (int) $chunkZ << 4;
 		for($i = 0; $i < $count; ++$i){
 			$x = $sourceX + $random->nextBoundedInt(14) + 1;
 			$y = $id === Block::LAVA ? $this->nextVeryBiasedToBottomY($random, $minY, $maxY) : $random->nextRange($minY, $maxY);
@@ -116,8 +116,8 @@ class Pond extends Populator{
 		$random = new Random(0);
 		$random->setSeed(((int) $level->getSeed()) ^ Level::chunkHash($chunkX, $chunkZ) ^ self::SURFACE_LAVA_POOL_SALT);
 		for($attempt = 0; $attempt < self::SURFACE_LAVA_POOL_ATTEMPTS; ++$attempt){
-			$x = ($chunkX << 4) + 2 + $random->nextBoundedInt(12);
-			$z = ($chunkZ << 4) + 2 + $random->nextBoundedInt(12);
+			$x = ((int) $chunkX << 4) + 2 + $random->nextBoundedInt(12);
+			$z = ((int) $chunkZ << 4) + 2 + $random->nextBoundedInt(12);
 			if($this->placeSurfaceLavaPoolAt($level, $x, $z)){
 				return true;
 			}

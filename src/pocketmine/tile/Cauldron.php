@@ -65,24 +65,24 @@ class Cauldron extends Spawnable{
 	public function getCustomColor(){//
 		if($this->isCustomColor()){
 			$color = $this->namedtag["CustomColor"];
-			$green = ($color >> 8) & 0xff;
-			$red = ($color >> 16) & 0xff;
-			$blue = ($color) & 0xff;
+			$green = ((int) $color >> 8) & 0xff;
+			$red = ((int) $color >> 16) & 0xff;
+			$blue = ((int) $color) & 0xff;
 			return Color::getRGB($red, $green, $blue);
 		}
 		return null;
 	}
 
 	public function getCustomColorRed(){
-		return ($this->namedtag["CustomColor"] >> 16) & 0xff;
+		return ((int) $this->namedtag["CustomColor"] >> 16) & 0xff;
 	}
 
 	public function getCustomColorGreen(){
-		return ($this->namedtag["CustomColor"] >> 8) & 0xff;
+		return ((int) $this->namedtag["CustomColor"] >> 8) & 0xff;
 	}
 
 	public function getCustomColorBlue(){
-		return ($this->namedtag["CustomColor"]) & 0xff;
+		return ((int) $this->namedtag["CustomColor"]) & 0xff;
 	}
 
 	public function isCustomColor(){
@@ -93,7 +93,7 @@ class Cauldron extends Spawnable{
 		if($r instanceof Color){
 			$color = ($r->getRed() << 16 | $r->getGreen() << 8 | $r->getBlue()) & 0xffffff;
 		}else{
-			$color = ($r << 16 | $g << 8 | $b) & 0xffffff;
+			$color = (((int) $r << 16) | ((int) $g << 8) | (int) $b) & 0xffffff;
 		}
 		$this->namedtag->CustomColor = new IntTag("CustomColor", $color);
 

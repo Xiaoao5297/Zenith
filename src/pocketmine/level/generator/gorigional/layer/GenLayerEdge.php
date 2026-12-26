@@ -123,7 +123,7 @@ class GenLayerEdge extends GenLayer{
 		$result = array_fill(0, $width * $height, 0);
 
 		for($i = 0; $i < count($parentInts); $i++){
-			$this->initChunkSeed($i % $width + $areaX, intdiv($i, $width) + $areaY);
+			$this->initChunkSeed(((int) $i % (int) $width) + $areaX, intdiv($i, (int) $width) + $areaY);
 			$k = $parentInts[$i];
 
 			if($k !== 0 && $this->nextInt(13) === 0){

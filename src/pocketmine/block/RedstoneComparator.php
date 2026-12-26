@@ -65,7 +65,7 @@ abstract class RedstoneComparator extends RedstoneDiode{
 			return $tile;
 		}
 
-		return Tile::createTile(Tile::COMPARATOR, $this->level->getChunk($this->x >> 4, $this->z >> 4), new CompoundTag("", [
+		return Tile::createTile(Tile::COMPARATOR, $this->level->getChunk((int) $this->x >> 4, (int) $this->z >> 4), new CompoundTag("", [
 			new StringTag("id", Tile::COMPARATOR),
 			new IntTag("x", $this->x),
 			new IntTag("y", $this->y),

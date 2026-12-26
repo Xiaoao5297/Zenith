@@ -42,13 +42,13 @@ final class ChunkAdapter{
 			return $payload;
 		}
 
-		$basePayload = substr($payload, 0, self::TILE_DATA_OFFSET);
-		$tail = substr($payload, self::TILE_DATA_OFFSET);
+		$basePayload = (string) substr($payload, 0, self::TILE_DATA_OFFSET);
+		$tail = (string) substr($payload, self::TILE_DATA_OFFSET);
 		if($tail === ""){
 			return $basePayload;
 		}
 
-		if(ord($tail[0]) === NBT::TAG_Compound){
+		if(ord((string) $tail[0]) === NBT::TAG_Compound){
 			$tags = self::readTileEntityTags($tail);
 			if($tags !== null){
 				return $basePayload . self::sanitizeTileEntityTags($tags, $chunkX, $chunkZ);
@@ -278,14 +278,14 @@ final class ChunkAdapter{
 		$i = ($z << 3) + ($x >> 1);
 		if(($x & 1) === 0){
 			for($y = 0; $y < 128; $y += 2){
-				$low = ord($data[($y << 7) + $i]) & 0x0f;
-				$high = (ord($data[(($y + 1) << 7) + $i]) & 0x0f) << 4;
+				$low = ord((string) $data[($y << 7) + $i]) & 0x0f;
+				$high = (ord((string) $data[(($y + 1) << 7) + $i]) & 0x0f) << 4;
 				$column .= chr($low | $high);
 			}
 		}else{
 			for($y = 0; $y < 128; $y += 2){
-				$low = (ord($data[($y << 7) + $i]) & 0xf0) >> 4;
-				$high = ord($data[(($y + 1) << 7) + $i]) & 0xf0;
+				$low = (ord((string) $data[($y << 7) + $i]) & 0xf0) >> 4;
+				$high = ord((string) $data[(($y + 1) << 7) + $i]) & 0xf0;
 				$column .= chr($low | $high);
 			}
 		}

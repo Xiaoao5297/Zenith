@@ -115,7 +115,7 @@ class SummonCommand extends VanillaCommand{
 		$entity = null;
 		$type = $args[0];
 		$level = ($sender instanceof Player) ? $sender->getLevel() : $sender->getServer()->getDefaultLevel();
-		$chunk = $level->getChunk(round($x) >> 4, round($z) >> 4);
+		$chunk = $level->getChunk(((int) round($x)) >> 4, ((int) round($z)) >> 4);
 		$nbt = new CompoundTag("", [
 			"Pos" => new ListTag("Pos", [
 				new DoubleTag("", $x),

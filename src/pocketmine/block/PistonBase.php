@@ -52,7 +52,7 @@ abstract class PistonBase extends Transparent{
 	protected $sticky = false;
 
 	public function __construct($meta = 0){
-		$this->meta = $meta & 0x0f;
+		$this->meta = ((int) $meta) & 0x0f;
 	}
 
 	public function getHardness(){
@@ -480,7 +480,7 @@ abstract class PistonBase extends Transparent{
 			return;
 		}
 
-		$chunk = $this->getLevel()->getChunk($pos->x >> 4, $pos->z >> 4, true);
+		$chunk = $this->getLevel()->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, true);
 		if($chunk !== null){
 			Tile::createTile(Tile::PISTON_ARM, $chunk, $nbt);
 		}
@@ -600,7 +600,7 @@ abstract class PistonBase extends Transparent{
 			return;
 		}
 
-		$chunk = $this->getLevel()->getChunk($pos->x >> 4, $pos->z >> 4, true);
+		$chunk = $this->getLevel()->getChunk((int) $pos->x >> 4, (int) $pos->z >> 4, true);
 		if($chunk !== null){
 			//Zenith 适配：id 是 StringTag，直接当数组键会触发 Illegal offset type，先转字符串。
 			Tile::createTile((string) $nbt["id"], $chunk, $nbt);
