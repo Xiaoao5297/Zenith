@@ -293,7 +293,7 @@ class VectorIterator implements \Iterator {
 		return $this->getPosition($direction->z, $position->z, $block->z);
 	}
 
-	public function next(){
+	public function next() : void{
 		$this->scan();
 
 		if($this->currentBlock <= -1){
@@ -304,32 +304,32 @@ class VectorIterator implements \Iterator {
 	}
 
 	/**
-	 * @return Block
+	 * @return Vector3
 	 *
 	 * @throws \OutOfBoundsException
 	 */
-	public function current(){
+	public function current() : Vector3{
 		if($this->currentBlockObject === null){
 			throw new \OutOfBoundsException;
 		}
 		return $this->currentBlockObject;
 	}
 
-	public function rewind(){
+	public function rewind() : void{
 		throw new \InvalidStateException("BlockIterator doesn't support rewind()");
 	}
 
 	/**
 	 * @return int
 	 */
-	public function key(){
+	public function key() : int{
 		return $this->currentBlock - 1;
 	}
 
 	/**
 	 * @return bool
 	 */
-	public function valid(){
+	public function valid() : bool{
 		$this->scan();
 		return $this->currentBlock !== -1;
 	}

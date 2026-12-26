@@ -15,6 +15,8 @@
  * GNU General Public License for more details.
 */
 
+require_once __DIR__ . "/ThreadCompat.php";
+
 class BaseClassLoader extends \Threaded implements ClassLoader{
 
     /** @var \ClassLoader */
@@ -30,8 +32,8 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
      */
     public function __construct(ClassLoader $parent = null){
         $this->parent = $parent;
-        $this->lookup = new \Threaded;
-        $this->classes = new \Threaded;
+        $this->lookup = new ThreadQueue();
+        $this->classes = new ThreadQueue();
     }
 
     /**
@@ -42,7 +44,7 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
      */
     public function addPath($path, $prepend = false){
 
-        foreach($this->lookup as $p){
+        foreach($this->lookup->toArray() as $p){
             if($p === $path){
                 return;
             }
@@ -63,8 +65,8 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
     
     protected function getAndRemoveLookupEntries(){
 		$entries = [];
-		while($this->count() > 0){
-			$entries[] = $this->shift();
+		while($this->lookup->count() > 0){
+			$entries[] = $this->lookup->shift();
 		}
 		return $entries;
 	}
@@ -75,7 +77,7 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
      * @param $path
      */
     public function removePath($path){
-        foreach($this->lookup as $i => $p){
+        foreach($this->lookup->toArray() as $i => $p){
             if($p === $path){
                 unset($this->lookup[$i]);
             }
@@ -89,7 +91,7 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
      */
     public function getClasses(){
 		$classes = [];
-		foreach($this->classes as $class){
+		foreach($this->classes->toArray() as $class){
 			$classes[] = $class;
 		}
         return $classes;
@@ -160,7 +162,7 @@ class BaseClassLoader extends \Threaded implements ClassLoader{
         $baseName = implode(DIRECTORY_SEPARATOR, $components);
 
 
-        foreach($this->lookup as $path){
+        foreach($this->lookup->toArray() as $path){
             if(PHP_INT_SIZE === 8 and file_exists($path . DIRECTORY_SEPARATOR . $baseName . "__64bit.php")){
                 return $path . DIRECTORY_SEPARATOR . $baseName . "__64bit.php";
             }elseif(PHP_INT_SIZE === 4 and file_exists($path . DIRECTORY_SEPARATOR . $baseName . "__32bit.php")){

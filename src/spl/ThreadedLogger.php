@@ -15,6 +15,8 @@
  * GNU General Public License for more details.
 */
 
+require_once __DIR__ . "/ThreadCompat.php";
+
 abstract class ThreadedLogger extends \Thread implements Logger{
 
 }

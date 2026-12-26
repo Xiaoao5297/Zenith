@@ -100,10 +100,10 @@ namespace pocketmine {
 		exit(1);
 	}
 
-	if(!extension_loaded("pthreads")){
-		echo "[注意] 无法找到 pthreads 扩展。" . PHP_EOL;
+	if(!extension_loaded("pthreads") and !extension_loaded("pmmpthread")){
+		echo "[注意] 无法找到 pthreads 或 pmmpthread 扩展。" . PHP_EOL;
 		echo "[注意] 请使用主页提供的安装程序。" . PHP_EOL;
-		echo "[CRITICAL] Unable to find the pthreads extension." . PHP_EOL;
+		echo "[CRITICAL] Unable to find the pthreads or pmmpthread extension." . PHP_EOL;
 		echo "[CRITICAL] Please use the installer provided on the homepage." . PHP_EOL;
 		exit(1);
 	}
@@ -403,14 +403,26 @@ namespace pocketmine {
 		++$errors;
 	}
 
-	$pthreads_version = phpversion("pthreads");
-	if(substr_count($pthreads_version, ".") < 2){
-		$pthreads_version = "0.$pthreads_version";
-	}
-	if(version_compare($pthreads_version, "3.1.5") < 0){
-		$logger->critical("无法找到符合要求的 pthreads 扩展。");
-		$logger->critical("pthreads >= 3.1.5 is required, while you have $pthreads_version.");
-		++$errors;
+	if(extension_loaded("pthreads")){
+		$pthreads_version = phpversion("pthreads");
+		if(substr_count($pthreads_version, ".") < 2){
+			$pthreads_version = "0.$pthreads_version";
+		}
+		if(version_compare($pthreads_version, "3.1.5") < 0){
+			$logger->critical("无法找到符合要求的 pthreads 扩展。");
+			$logger->critical("pthreads >= 3.1.5 is required, while you have $pthreads_version.");
+			++$errors;
+		}
+	}elseif(extension_loaded("pmmpthread")){
+		$pthreads_version = phpversion("pmmpthread");
+		if(substr_count($pthreads_version, ".") < 2){
+			$pthreads_version = "0.$pthreads_version";
+		}
+		if(version_compare($pthreads_version, "6.0.0") < 0){
+			$logger->critical("无法找到符合要求的 pmmpthread 扩展。");
+			$logger->critical("pmmpthread >= 6.0.0 is required, while you have $pthreads_version.");
+			++$errors;
+		}
 	}
 
 	if(!extension_loaded("uopz")){

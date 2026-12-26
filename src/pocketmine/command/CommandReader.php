@@ -26,16 +26,17 @@ use pocketmine\utils\ConsoleLineEditor;
 use pocketmine\utils\MainLogger;
 use pocketmine\utils\Utils;
 
+require_once __DIR__ . "/../../spl/ThreadCompat.php";
+
 class CommandReader extends Thread{
 	private $readline;
 	/** @var bool */
 	private $useEditor = false;
-	/** @var \Threaded|null 跨线程共享的显示状态，供日志回调重绘 */
+	/** @var \ThreadQueue|null 跨线程共享的显示状态，供日志回调重绘 */
 	private $displayState = null;
-	/** @var \Threaded */
+	/** @var \ThreadQueue */
 	protected $buffer;
 	private $shutdown = false;
-	private $stdin;
 	/** @var MainLogger */
 	private $logger;
 	private $prompt = "Genisys> ";
@@ -50,14 +51,14 @@ class CommandReader extends Thread{
 			$this->useEditor = true;
 			// 子线程不会继承 spl_autoload_register，须在 start() 前预加载，否则 run() 里 new 不到
 			class_exists("pocketmine\\utils\\ConsoleLineEditor");
-			$this->displayState = new \Threaded;
+			$this->displayState = new \ThreadQueue;
 			$this->displayState["line"] = "";
 			$this->displayState["cursor"] = 0;
 		}else{
 			$this->readline = false;
 		}
 		$this->logger = $logger;
-		$this->buffer = new \Threaded;
+		$this->buffer = new \ThreadQueue;
 		$this->start();
 	}
 
@@ -72,11 +73,11 @@ class CommandReader extends Thread{
 		}
 	}
 
-	private function readLine($editor){
+	private function readLine($editor, $stdin){
 		if($this->readline){
 			readline_callback_read_char();
 		}elseif($editor !== null){
-			$data = fread($this->stdin, 8192);
+			$data = fread($stdin, 8192);
 			if($data === false or $data === ""){
 				return;
 			}
@@ -88,7 +89,7 @@ class CommandReader extends Thread{
 				}
 			}
 		}else{
-			$line = fgets($this->stdin);
+			$line = fgets($stdin);
 			if($line !== false and ($line = trim($line)) !== ""){
 				$this->buffer[] = $line;
 			}
@@ -116,13 +117,14 @@ class CommandReader extends Thread{
 		}
 	}
 
-	public function run(){
+	public function run() : void{
 		$editor = null;
 		$readlineInstalled = false;
+		$stdin = null;
 		try{
 			// Stream resources must be owned by the thread that reads and closes them.
-			$this->stdin = fopen("php://stdin", "r");
-			if(!is_resource($this->stdin)){
+			$stdin = fopen("php://stdin", "r");
+			if(!is_resource($stdin)){
 				throw new \RuntimeException("Cannot open stdin");
 			}
 			if($this->readline){
@@ -133,10 +135,10 @@ class CommandReader extends Thread{
 				$editor = new ConsoleLineEditor($this->prompt);
 				if(!$editor->enableRawMode()){
 					$editor = null;
-					stream_set_blocking($this->stdin, true);
+					stream_set_blocking($stdin, true);
 					$this->logger->warning("Cannot configure console terminal; using plain input.");
 				}else{
-					stream_set_blocking($this->stdin, false);
+					stream_set_blocking($stdin, false);
 					$editor->setDisplayState($this->displayState);
 					$editor->redraw();
 					$state = $this->displayState;
@@ -150,7 +152,7 @@ class CommandReader extends Thread{
 
 			$failures = 0;
 			while(!$this->shutdown){
-				$r = [$this->stdin];
+				$r = [$stdin];
 				$w = null;
 				$e = null;
 				$ready = @stream_select($r, $w, $e, 0, 200000);
@@ -166,11 +168,11 @@ class CommandReader extends Thread{
 				if($ready === 0){
 					continue;
 				}
-				if(feof($this->stdin)){
+				if(feof($stdin)){
 					if(Utils::getOS() === "win"){
-						fclose($this->stdin);
-						$this->stdin = fopen("php://stdin", "r");
-						if(is_resource($this->stdin)){
+						fclose($stdin);
+						$stdin = fopen("php://stdin", "r");
+						if(is_resource($stdin)){
 							usleep(200000);
 							continue;
 						}
@@ -178,7 +180,7 @@ class CommandReader extends Thread{
 					$this->logger->warning("Console input closed (EOF); server is still running.");
 					break;
 				}
-				$this->readLine($editor);
+				$this->readLine($editor, $stdin);
 			}
 		}catch(\Throwable $e){
 			$this->logger->setConsoleCallback(null);
@@ -193,10 +195,10 @@ class CommandReader extends Thread{
 			if($editor !== null){
 				$editor->disableRawMode();
 			}
-			if(is_resource($this->stdin)){
-				fclose($this->stdin);
+			if(is_resource($stdin)){
+				fclose($stdin);
 			}
-			$this->stdin = null;
+			$stdin = null;
 		}
 	}
 

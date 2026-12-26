@@ -26,8 +26,11 @@ use pocketmine\Thread;
 use pocketmine\Worker;
 use DateTime; // 添加 DateTime 类的导入
 
+require_once __DIR__ . "/../../spl/ThreadCompat.php";
+
 class MainLogger extends \AttachableThreadedLogger{
 	protected $logFile;
+	/** @var \ThreadQueue */
 	protected $logStream;
 	protected $shutdown;
 	protected $logDebug;
@@ -36,6 +39,8 @@ class MainLogger extends \AttachableThreadedLogger{
 	public static $logger = null;
 	
 	private $consoleCallback;
+	/** @var bool 兼容 pmmpthread 无法把字符串/闭包属性写回 null 的行为 */
+	private $consoleCallbackActive = false;
 
 	/** @var bool 是否处于自定义行编辑器模式（影响日志清除提示符行、抑制标题刷新） */
 	private $consoleEditorActive = false;
@@ -73,7 +78,7 @@ class MainLogger extends \AttachableThreadedLogger{
 		touch($logFile);
 		$this->logFile = $logFile;
 		$this->logDebug = (bool) $logDebug;
-		$this->logStream = new \Threaded;
+		$this->logStream = new \ThreadQueue;
 		$this->start();
 	}
 
@@ -244,7 +249,7 @@ class MainLogger extends \AttachableThreadedLogger{
 			echo $message . PHP_EOL;
 		}
 
-		if(isset($this->consoleCallback)){
+		if($this->consoleCallbackActive and $this->consoleCallback !== null){
 			call_user_func($this->consoleCallback);
 		}
 
@@ -260,7 +265,7 @@ class MainLogger extends \AttachableThreadedLogger{
 		}
 	}
 
-	public function run(){
+	public function run() : void{
 		$this->shutdown = false;
 		if($this->write){
 			while($this->shutdown === false){
@@ -290,6 +295,7 @@ class MainLogger extends \AttachableThreadedLogger{
 	
 	public function setConsoleCallback($callback){
 		$this->consoleCallback = $callback;
+		$this->consoleCallbackActive = $callback !== null;
 	}
 
 	public function setConsoleEditorActive($active){

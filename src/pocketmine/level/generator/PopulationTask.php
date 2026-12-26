@@ -16,6 +16,7 @@ use pocketmine\tile\Chest;
 use pocketmine\tile\MobSpawner;
 use pocketmine\tile\Tile;
 
+require_once __DIR__ . "/../../../spl/ThreadCompat.php";
 
 class PopulationTask extends AsyncTask{
 
@@ -35,17 +36,17 @@ class PopulationTask extends AsyncTask{
 	public $chunk7;
 	public $chunk8;
 
-	/** @var bool[] whether each of the 9 positions was loaded when the task was created */
-	public $chunkLoaded = [];
-	/** @var int[] getMutationCounter() 快照，见 BaseFullChunk；比 hasChanged 布尔更可靠（不会被中途保存重置） */
-	public $chunkMutationCounter = [];
+	/** @var string 序列化后的 bool[]，记录创建任务时 9 个位置是否已加载；数组不能存入 ThreadSafe 属性 */
+	public $chunkLoaded = "";
+	/** @var string 序列化后的 int[]，getMutationCounter() 快照，见 BaseFullChunk；比 hasChanged 布尔更可靠（不会被中途保存重置） */
+	public $chunkMutationCounter = "";
 	/**
-	 * @var string[] spl_object_hash 快照，用于识别区块对象是否被卸载重载。
+	 * @var string 序列化后的 string[] spl_object_hash 快照，用于识别区块对象是否被卸载重载。
 	 * 卸载重载会产生 counter 从 0 重新开始的新对象，单靠 counter 比对可能恰好相等；
 	 * 对象身份不一致时放弃回写（宁可丢邻居回写，也不能用陈旧快照覆盖重载区块）。
-	 * spl_object_hash 返回字符串，pthreads 属性必须是标量，字符串安全。
+	 * spl_object_hash 返回字符串，数组序列化后为字符串，ThreadSafe 属性安全。
 	 */
-	public $chunkIdentity = [];
+	public $chunkIdentity = "";
 
 	/** @var int */
 	public $chunkX;
@@ -74,21 +75,27 @@ class PopulationTask extends AsyncTask{
 		$this->levelName = $level->getName();
 		$this->timingEnabled = (bool) $level->getServer()->getProperty("debug.generator-timing", false);
 
+		$chunkLoaded = [];
+		$chunkMutationCounter = [];
+		$chunkIdentity = [];
 		for($i = 0; $i < 9; ++$i){
 			if($i === 4){
-				$this->chunkLoaded[4] = true;
-				$this->chunkMutationCounter[4] = $chunk->getMutationCounter();
-				$this->chunkIdentity[4] = spl_object_hash($chunk);
+				$chunkLoaded[4] = true;
+				$chunkMutationCounter[4] = $chunk->getMutationCounter();
+				$chunkIdentity[4] = spl_object_hash($chunk);
 				continue;
 			}
 			$xx = -1 + $i % 3;
 			$zz = -1 + (int) ($i / 3);
 			$ck = $level->getChunk($chunk->getX() + $xx, $chunk->getZ() + $zz, false);
-			$this->chunkLoaded[$i] = $ck !== null;
-			$this->chunkMutationCounter[$i] = $ck !== null ? $ck->getMutationCounter() : 0;
-			$this->chunkIdentity[$i] = $ck !== null ? spl_object_hash($ck) : "";
+			$chunkLoaded[$i] = $ck !== null;
+			$chunkMutationCounter[$i] = $ck !== null ? $ck->getMutationCounter() : 0;
+			$chunkIdentity[$i] = $ck !== null ? spl_object_hash($ck) : "";
 			$this->{"chunk$i"} = $ck !== null ? $ck->toFastBinary() : null;
 		}
+		$this->chunkLoaded = serialize($chunkLoaded);
+		$this->chunkMutationCounter = serialize($chunkMutationCounter);
+		$this->chunkIdentity = serialize($chunkIdentity);
 	}
 
 	public function onRun(){
@@ -259,6 +266,19 @@ class PopulationTask extends AsyncTask{
 				return;
 			}
 
+			$chunkLoaded = unserialize($this->chunkLoaded);
+			$chunkMutationCounter = unserialize($this->chunkMutationCounter);
+			$chunkIdentity = unserialize($this->chunkIdentity);
+			if(!is_array($chunkLoaded)){
+				$chunkLoaded = [];
+			}
+			if(!is_array($chunkMutationCounter)){
+				$chunkMutationCounter = [];
+			}
+			if(!is_array($chunkIdentity)){
+				$chunkIdentity = [];
+			}
+
 			for($i = 0; $i < 9; ++$i){
 				if($i === 4){
 					continue;
@@ -272,7 +292,7 @@ class PopulationTask extends AsyncTask{
 				//main thread has loaded since. Only write back chunks whose mutation counter
 				//has not advanced since the snapshot was taken (any change increments it,
 				//and it is never reset, not even by an intermediate save).
-				if(!$this->chunkLoaded[$i]){
+				if(!isset($chunkLoaded[$i]) or !$chunkLoaded[$i]){
 					continue;
 				}
 				$cx = $chunk->getX() - 1 + $i % 3;
@@ -282,15 +302,15 @@ class PopulationTask extends AsyncTask{
 				//running, the new object's counter restarts at 0 and may coincide with the
 				//snapshot. Only the counter check would then let a stale snapshot overwrite the
 				//reloaded chunk (BUG-028). A different object means the write-back is abandoned.
-				if($current === null or !isset($this->chunkIdentity[$i]) or !is_string($this->chunkIdentity[$i]) or $this->chunkIdentity[$i] === "" or spl_object_hash($current) !== $this->chunkIdentity[$i]){
+				if($current === null or !isset($chunkIdentity[$i]) or !is_string($chunkIdentity[$i]) or $chunkIdentity[$i] === "" or spl_object_hash($current) !== $chunkIdentity[$i]){
 					continue;
 				}
-				if($current->getMutationCounter() !== $this->chunkMutationCounter[$i]){
+				if($current->getMutationCounter() !== $chunkMutationCounter[$i]){
 					continue;
 				}
 				$c = $chunkC::fromFastBinary($c, $level->getProvider());
 				if($c !== null){
-					$level->generateChunkCallback($c->getX(), $c->getZ(), $c, $current === null ? null : $this->chunkMutationCounter[$i]);
+					$level->generateChunkCallback($c->getX(), $c->getZ(), $c, $current === null ? null : $chunkMutationCounter[$i]);
 				}
 			}
 
@@ -299,8 +319,8 @@ class PopulationTask extends AsyncTask{
 			//during the task window creates a fresh object whose counter may coincide with the
 			//snapshot. Skip the write-back and cancel the population instead of overwriting the
 			//reloaded chunk with stale data.
-			if($currentCenter !== null and isset($this->chunkIdentity[4]) and is_string($this->chunkIdentity[4]) and $this->chunkIdentity[4] !== "" and spl_object_hash($currentCenter) === $this->chunkIdentity[4] and $currentCenter->getMutationCounter() === $this->chunkMutationCounter[4]){
-				$level->generateChunkCallback($chunk->getX(), $chunk->getZ(), $chunk, $this->chunkMutationCounter[4]);
+			if($currentCenter !== null and isset($chunkIdentity[4]) and is_string($chunkIdentity[4]) and $chunkIdentity[4] !== "" and spl_object_hash($currentCenter) === $chunkIdentity[4] and $currentCenter->getMutationCounter() === $chunkMutationCounter[4]){
+				$level->generateChunkCallback($chunk->getX(), $chunk->getZ(), $chunk, $chunkMutationCounter[4]);
 			}else{
 				$level->cancelChunkPopulation($chunk->getX(), $chunk->getZ());
 			}

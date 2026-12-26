@@ -4,6 +4,8 @@ namespace pocketmine\scheduler;
 
 use pocketmine\Server;
 
+require_once __DIR__ . "/../../spl/ThreadCompat.php";
+
 class BackupTask extends AsyncTask{
 
 	/** @var string */
@@ -14,7 +16,7 @@ class BackupTask extends AsyncTask{
 	private $destDir;
 	/** @var string */
 	private $prevDir;
-	/** @var array */
+	/** @var string 序列化后的 include 列表；数组不能存入 ThreadSafe 属性 */
 	private $include;
 
 	public function __construct($tier, $srcRoot, $destDir, $prevDir, array $include){
@@ -22,7 +24,7 @@ class BackupTask extends AsyncTask{
 		$this->srcRoot = (string) $srcRoot;
 		$this->destDir = (string) $destDir;
 		$this->prevDir = (string) $prevDir;
-		$this->include = $include;
+		$this->include = serialize($include);
 	}
 
 	public function onRun(){
@@ -34,7 +36,8 @@ class BackupTask extends AsyncTask{
 			$srcRoot = rtrim($this->srcRoot, "/\\") . DIRECTORY_SEPARATOR;
 			$destRoot = rtrim($this->destDir, "/\\") . DIRECTORY_SEPARATOR;
 			$prevRoot = $this->prevDir === "" ? "" : rtrim($this->prevDir, "/\\") . DIRECTORY_SEPARATOR;
-			foreach($this->include as $item){
+			$include = unserialize($this->include);
+			foreach($include as $item){
 				$src = $srcRoot . $item;
 				if(!file_exists($src)){
 					continue;
