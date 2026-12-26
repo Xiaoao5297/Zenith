@@ -28,6 +28,7 @@ use pocketmine\level\generator\gorigional\JavaRandom;
 use pocketmine\level\generator\gorigional\object\BlockPos;
 use pocketmine\level\generator\gorigional\object\Decorator;
 use pocketmine\level\generator\gorigional\object\ObjectChunkManager;
+use pocketmine\level\generator\gorigional\object\BigMushroom;
 use pocketmine\level\generator\gorigional\object\BigOakTree;
 use pocketmine\level\generator\gorigional\object\BirchTree;
 use pocketmine\level\generator\gorigional\object\BlockBlob;
