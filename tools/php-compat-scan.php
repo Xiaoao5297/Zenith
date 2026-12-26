@@ -1,10 +1,12 @@
 <?php
 
-/*
- *  _  __   __
- * | |/ /__| |_ _  _ _ _  _ ___
- * | ' </ -_)  _| || | ' \/ -_)
- * |_|\_\___|\__|\_,_|_||_\___|
+/***
+ *  _____                _  __   __
+ * /__  /  ___   ____   (_)/ /_ / /_
+ *   / /  / _ \ / __ \ / // __// __ \
+ *  / /__/  __// / / // // /_ / / / /
+ * /____/\___//_/ /_//_/ \__//_/ /_/
+ *
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -13,7 +15,9 @@
  *
  * @author Xiaoao
  * @link https://github.com/Xiaoao5297/Zenith
- */
+ *
+ *
+*/
 
 /*
  * Zenith PHP 8 compatibility static scan.
