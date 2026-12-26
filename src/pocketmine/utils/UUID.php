@@ -51,7 +51,7 @@ class UUID{
 	 * @return UUID
 	 */
 	public static function fromString($uuid, $version = null){
-		return self::fromBinary(hex2bin(str_replace("-", "", trim($uuid))), $version);
+		return self::fromBinary(hex2bin(str_replace("-", "", trim((string) $uuid))), $version);
 	}
 
 	/**
@@ -62,6 +62,7 @@ class UUID{
 	 * @return UUID
 	 */
 	public static function fromBinary($uuid, $version = null){
+		$uuid = (string) $uuid;
 		if(strlen($uuid) !== 16){
 			throw new \InvalidArgumentException("Must have exactly 16 bytes");
 		}
