@@ -45,3 +45,8 @@ Zenith — PocketMine-MP 分叉（Genisys / SCAXE 血统），纯 PHP 实现，�
 - `.gitignore` 故意忽略 `*.phar` 与 `*.bak`（HYG-001/002），不要新增这类产物。
 - 不要用 `git add -A` / `git add .`：`docs/` 下有巨型参考树，只暂存明确路径。
 - 在 Android/Termux 上 `link()` 被系统拒绝，备份日志会出现「链接:0 复制:N」并全量复制，这是环境限制不是回归。
+
+## 其他约定
+
+- 提交 issue 或者提交 pr 时，请按照模板填写。
+- 每发布一个新版本，请在 `docs/codename.txt` 按顺序和类别选择一个代号修改，选择过的代号请注释掉（使用 `<!-- xxx -->`）
