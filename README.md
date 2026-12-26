@@ -7,12 +7,12 @@
 Zenith 是一个基于 PocketMine-MP 的核心，基于 SCAXE 和 Genisys 以及 Incore（原 Incore-Pro）。
 
 特点：
-- 支持 `PHP 7.3` - `7.4`
-- 推荐使用 `PHP 7.3`
+- 支持 `PHP 7.3` - `8.3`
+- 推荐使用 `PHP 8.3`
 - 兼容 PocketMine-MP 插件生态
 
 说明：
-Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发者，尤其是需要兼容 PHP 7.3 的环境。
+Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发者，尤其是需要兼容 PHP 7.3–8.3 的环境（目标版本为 PHP 8.3）。
 
 ---
 
@@ -20,7 +20,7 @@ Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发�
 下面给出快速上手与常见操作步骤：
 
 1. 环境准备
-	- `PHP 7.3` 或 `7.4`（推荐 `7.3`）
+	- `PHP 7.3` - `8.3`（推荐 `8.3`，测试矩阵覆盖 7.3/8.0/8.1/8.2/8.3）
 	- 从源码运行和执行离线测试不需要 Composer
 	- 建议在 Linux 系统或类 Unix 环境下部署
 
@@ -52,8 +52,9 @@ Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发�
 ## 离线检查
 
 ```sh
-bash tools/lint-core.sh php73
-php73 tests/run-tests.php
+bash tools/lint-core.sh php83
+php83 tests/run-tests.php
+bash tools/php-matrix.sh
 ```
 
-语法检查覆盖 `src/` 和 `tests/` 中的 PHP 文件。使用 `php73` 检查最低支持版本；测试不需要启动服务器。
+语法检查覆盖 `src/` 和 `tests/` 中的 PHP 文件。使用 `php83` 作为当前目标版本，并用 `bash tools/php-matrix.sh` 回归 `php73` 最低兼容版本；测试不需要启动服务器。

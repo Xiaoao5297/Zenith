@@ -24,26 +24,36 @@ POCKETMINE_FILE=""
 
 check_php_version() {
     local php="$1"
+    local resolved="$php"
     if [ ! -x "$php" ]; then
-        return 1
+        resolved=$(command -v "$php" 2>/dev/null)
+        if [ -z "$resolved" ]; then
+            return 1
+        fi
     fi
     local version
-    version=$("$php" -nr 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)
-    if [ "$version" = "7.3" ] || [ "$version" = "7.4" ]; then
-        return 0
-    fi
+    version=$("$resolved" -nr 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;' 2>/dev/null)
+    case "$version" in
+        7.3|7.4|8.0|8.1|8.2|8.3)
+            return 0
+            ;;
+    esac
     return 1
 }
 
-for candidate in ./bin/php /usr/local/php73/bin/php /usr/bin/php ./bin/php73/bin/php /usr/local/php74/bin/php ./bin/php74/bin/php; do
+for candidate in ./bin/php php83 /usr/local/bin/php83 /usr/local/php83/bin/php ./bin/php83/bin/php php82 /usr/local/bin/php82 /usr/local/php82/bin/php ./bin/php82/bin/php php81 /usr/local/bin/php81 /usr/local/php81/bin/php ./bin/php81/bin/php php80 /usr/local/bin/php80 /usr/local/php80/bin/php ./bin/php80/bin/php php73 /usr/local/bin/php73 /usr/local/php73/bin/php ./bin/php73/bin/php php74 /usr/local/bin/php74 /usr/local/php74/bin/php ./bin/php74/bin/php /usr/bin/php; do
     if check_php_version "$candidate"; then
-        PHP_BINARY="$candidate"
+        if [ -x "$candidate" ]; then
+            PHP_BINARY="$candidate"
+        else
+            PHP_BINARY=$(command -v "$candidate" 2>/dev/null)
+        fi
         break
     fi
 done
 
 if [ -z "$PHP_BINARY" ]; then
-    echo "[ERROR] 未找到 PHP 可执行文件 或 PHP 版本不在 7.3-7.4 之间"
+    echo "[ERROR] 未找到 PHP 可执行文件 或 PHP 版本不在 7.3-8.3 之间"
     exit 1
 fi
 
@@ -76,10 +86,11 @@ fi
 echo "[INFO] 使用核心文件: $POCKETMINE_FILE"
 
 # 设置 php.ini 路径
-# PHP_INI_FILE="/usr/local/php73/lib/php.ini"
 if [ -f "./php.ini" ]; then
     PHP_INI_FILE="./php.ini"
-elif [ -f "/usr/local/php73/lib/php.ini" ]; then
+elif PHP_INI_FILE=$("$PHP_BINARY" -r 'echo php_ini_loaded_file();' 2>/dev/null) && [ -n "$PHP_INI_FILE" ] && [ -f "$PHP_INI_FILE" ]; then
+    :
+elif [ -f "/usr/local/php73/lib/php.ini" ] && "$PHP_BINARY" -nr 'exit(PHP_MAJOR_VERSION === 7 && PHP_MINOR_VERSION <= 4 ? 0 : 1);' 2>/dev/null; then
     PHP_INI_FILE="/usr/local/php73/lib/php.ini"
 elif [ -f "/etc/php.ini" ]; then
     PHP_INI_FILE="/etc/php.ini"
@@ -87,11 +98,11 @@ else
     PHP_INI_FILE=""
 fi
 
-if [ -f "$PHP_INI_FILE" ]; then
+if [ -n "$PHP_INI_FILE" ] && [ -f "$PHP_INI_FILE" ]; then
     PHP_INI_OPTION="-c"
     PHP_INI_PATH="$PHP_INI_FILE"
 else
-    echo "[WARNING] 未找到 php.ini: $PHP_INI_FILE"
+    echo "[WARNING] 未找到 php.ini: ${PHP_INI_FILE:-<none>}"
     PHP_INI_OPTION=""
 fi
 
