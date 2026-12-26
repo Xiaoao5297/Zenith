@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 
+#  _____                _  __   __
+# /__  /  ___   ____   (_)/ /_ / /_
+#   / /  / _ \ / __ \ / // __// __ \
+#  / /__/  __// / / // // /_ / / / /
+# /____/\___//_/ /_//_/ \__//_/ /_/
+#
+#
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
@@ -7,6 +14,8 @@
 #
 # @author Xiaoao
 # @link https://github.com/Xiaoao5297/Zenith
+#
+#
 
 # Start the server headless in a temporary data directory with a void world,
 # wait for startup, send SIGTERM, and verify a clean shutdown.
