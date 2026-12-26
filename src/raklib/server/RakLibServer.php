@@ -20,6 +20,7 @@
 
 namespace raklib\server;
 
+require_once __DIR__ . "/../../spl/ThreadCompat.php";
 
 class RakLibServer extends \Thread{
 	protected $port;
@@ -28,16 +29,18 @@ class RakLibServer extends \Thread{
 	protected $logger;
 	protected $loader;
 
+	/** @var string 序列化后的加载路径表；数组不能存放在 ThreadSafe 属性 */
 	public $loadPaths;
 
 	protected $shutdown;
 
-	/** @var \Threaded */
+	/** @var \ThreadQueue */
 	protected $externalQueue;
-	/** @var \Threaded */
+	/** @var \ThreadQueue */
 	protected $internalQueue;
 
 	protected $mainPath;
+	/** @var string 序列化后的选项数组 */
 	protected $options;
 
 	/**
@@ -58,15 +61,15 @@ class RakLibServer extends \Thread{
 		$this->interface = $interface;
 		$this->logger = $logger;
 		$this->loader = $loader;
-		$this->options = $options;
+		$this->options = serialize($options);
 		$loadPaths = [];
 		$this->addDependency($loadPaths, new \ReflectionClass($logger));
 		$this->addDependency($loadPaths, new \ReflectionClass($loader));
-		$this->loadPaths = array_reverse($loadPaths);
+		$this->loadPaths = serialize(array_reverse($loadPaths));
 		$this->shutdown = false;
 
-		$this->externalQueue = new \Threaded;
-		$this->internalQueue = new \Threaded;
+		$this->externalQueue = new \ThreadQueue;
+		$this->internalQueue = new \ThreadQueue;
 
 		if(\Phar::running(true) !== ""){
 			$this->mainPath = \Phar::running(true);
@@ -107,7 +110,7 @@ class RakLibServer extends \Thread{
 	}
 
 	public function getOptions(){
-		return $this->options;
+		return unserialize($this->options);
 	}
 
 	/**
@@ -118,14 +121,14 @@ class RakLibServer extends \Thread{
 	}
 
 	/**
-	 * @return \Threaded
+	 * @return \ThreadQueue
 	 */
 	public function getExternalQueue(){
 		return $this->externalQueue;
 	}
 
 	/**
-	 * @return \Threaded
+	 * @return \ThreadQueue
 	 */
 	public function getInternalQueue(){
 		return $this->internalQueue;
@@ -153,7 +156,7 @@ class RakLibServer extends \Thread{
 		}
 	}
 
-	public function errorHandler($errno, $errstr, $errfile, $errline, $context, $trace = null){
+	public function errorHandler($errno, $errstr, $errfile, $errline, $context = null, $trace = null){
 		if(error_reporting() === 0){
 			return false;
 		}
@@ -224,9 +227,10 @@ class RakLibServer extends \Thread{
 		return rtrim(str_replace(["\\", ".php", "phar://", rtrim(str_replace(["\\", "phar://"], ["/", ""], $this->mainPath), "/")], ["/", "", "", ""], $path), "/");
 	}
 
-	public function run(){
+	public function run() : void{
 		//Load removed dependencies, can't use require_once()
-		foreach($this->loadPaths as $name => $path){
+		$loadPaths = unserialize($this->loadPaths);
+		foreach($loadPaths as $name => $path){
 			if(!class_exists($name, false) and !interface_exists($name, false)){
 				require($path);
 			}

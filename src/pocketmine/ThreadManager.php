@@ -21,6 +21,8 @@
 
 namespace pocketmine;
 
+require_once __DIR__ . "/../spl/ThreadCompat.php";
+
 class ThreadManager extends \Volatile{
 
 	/** @var ThreadManager */

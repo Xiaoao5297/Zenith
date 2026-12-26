@@ -123,19 +123,19 @@ class Vector3{
 	}
 
 	public function ceil(){
-		return new Vector3((int) ceil($this->x), (int) ceil($this->y), (int) ceil($this->z));
+		return new Vector3((int) ceil($this->x ?? 0), (int) ceil($this->y ?? 0), (int) ceil($this->z ?? 0));
 	}
 
 	public function floor(){
-		return new Vector3((int) floor($this->x), (int) floor($this->y), (int) floor($this->z));
+		return new Vector3((int) floor($this->x ?? 0), (int) floor($this->y ?? 0), (int) floor($this->z ?? 0));
 	}
 
 	public function round(){
-		return new Vector3((int) round($this->x), (int) round($this->y), (int) round($this->z));
+		return new Vector3((int) round($this->x ?? 0), (int) round($this->y ?? 0), (int) round($this->z ?? 0));
 	}
 
 	public function abs(){
-		return new Vector3(abs($this->x), abs($this->y), abs($this->z));
+		return new Vector3(abs($this->x ?? 0), abs($this->y ?? 0), abs($this->z ?? 0));
 	}
 
 	public function getSide($side, $step = 1){

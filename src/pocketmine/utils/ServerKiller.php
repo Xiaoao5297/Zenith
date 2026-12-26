@@ -40,7 +40,7 @@ class ServerKiller extends Thread{
 	public function setClassLoader(\ClassLoader $loader = null){
 	}
 
-	public function run(){
+	public function run() : void{
 		$start = time() + 1;
 		$this->synchronized(function(){
 			$this->wait($this->time * 1000000);

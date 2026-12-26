@@ -21,6 +21,8 @@
 
 namespace pocketmine;
 
+require_once __DIR__ . "/../spl/ThreadCompat.php";
+
 /**
  * This class must be extended by all custom threading classes
  */
@@ -52,7 +54,7 @@ abstract class Thread extends \Thread{
 		}
 	}
 
-	public function start(int $options = PTHREADS_INHERIT_ALL){
+	public function start(int $options = PTHREADS_INHERIT_ALL) : bool{
 		ThreadManager::getInstance()->add($this);
 
 		if(!$this->isRunning() and !$this->isJoined() and !$this->isTerminated()){

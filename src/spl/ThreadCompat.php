@@ -99,14 +99,24 @@ if(extension_loaded("pthreads")){
 	if(!class_exists("ThreadQueue", false)){
 		/** 旧 pthreads 环境直接使用原生 Threaded 队列语义。 */
 		class ThreadQueue extends \Threaded{
+			/** 返回快照数组，供跨线程遍历时避免直接依赖内部迭代器。 */
+			public function toArray(){
+				$items = [];
+				foreach($this as $key => $value){
+					$items[$key] = $value;
+				}
+				return $items;
+			}
 		}
 	}
 }elseif(class_exists("pmmp\\thread\\ThreadSafe", false) and !class_exists("ThreadQueue", false)){
 	/**
 	 * 跨线程队列：pmmpthread 环境委托给 ThreadSafeArray（它不能被继承）。
-	 * 调用方只使用 count/shift/[]/foreach/unset。
+	 * 调用方使用 count/shift/[]/unset，需要遍历时调用 toArray() 取快照。
+	 * 不在 ThreadSafe 子类上覆写 getIterator()：pmmpthread 子线程中自定义迭代器会触发
+	 * "Invalid callback" 警告并崩溃。
 	 */
-	class ThreadQueue extends \Threaded implements \Countable, \ArrayAccess, \IteratorAggregate{
+	class ThreadQueue extends \Threaded implements \Countable, \ArrayAccess{
 
 		/** @var \pmmp\thread\ThreadSafeArray */
 		private $items;
@@ -140,8 +150,12 @@ if(extension_loaded("pthreads")){
 			unset($this->items[$offset]);
 		}
 
-		public function getIterator() : \Iterator{
-			return $this->items->getIterator();
+		public function toArray(){
+			$items = [];
+			foreach($this->items as $key => $value){
+				$items[$key] = $value;
+			}
+			return $items;
 		}
 
 		public function shift(){

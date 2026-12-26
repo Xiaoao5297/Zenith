@@ -4756,8 +4756,8 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 						$this->forceMovement = null;
 					}
 				}else{
-					$packet->yaw %= 360;
-					$packet->pitch %= 360;
+					$packet->yaw = ((int) $packet->yaw) % 360;
+					$packet->pitch = ((int) $packet->pitch) % 360;
 
 					if($packet->yaw < 0){
 						$packet->yaw += 360;

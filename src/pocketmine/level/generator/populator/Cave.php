@@ -742,9 +742,9 @@ class Cave extends Populator{
 	private function mixSeed($seed) : int{
 		$seed = (int) $seed;
 		$seed ^= ($seed >> 16);
-		$seed = ($seed * 1103515245 + 12345) & 0x7fffffff;
+		$seed = ((int) ($seed * 1103515245 + 12345)) & 0x7fffffff;
 		$seed ^= ($seed >> 13);
-		$seed = ($seed * 1274126177 + 0x9e3779b9) & 0x7fffffff;
+		$seed = ((int) ($seed * 1274126177 + 0x9e3779b9)) & 0x7fffffff;
 		$seed ^= ($seed >> 16);
 		return $seed & 0x7fffffff;
 	}

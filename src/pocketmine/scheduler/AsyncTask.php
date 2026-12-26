@@ -21,6 +21,8 @@
 
 namespace pocketmine\scheduler;
 
+require_once __DIR__ . "/../../spl/ThreadCompat.php";
+
 use pocketmine\Server;
 
 /**
@@ -57,7 +59,7 @@ abstract class AsyncTask extends \Threaded implements \Collectable{
 		return $this->isFinished;
 	}
 
-	public function run(){
+	public function run() : void{
 		$this->result = null;
 		$this->isGarbage = false;
 
@@ -82,6 +84,9 @@ abstract class AsyncTask extends \Threaded implements \Collectable{
 	 * @return mixed
 	 */
 	public function getResult(){
+		if($this->serialized === null){
+			return null;
+		}
 		return $this->serialized ? unserialize($this->result) : $this->result;
 	}
 
@@ -97,7 +102,7 @@ abstract class AsyncTask extends \Threaded implements \Collectable{
 	 * @return bool
 	 */
 	public function hasResult(){
-		return $this->result !== null;
+		return $this->serialized !== null and $this->result !== null;
 	}
 
 	/**
@@ -163,9 +168,34 @@ abstract class AsyncTask extends \Threaded implements \Collectable{
 	}
 
 	public function cleanObject(){
+		// pmmpthread 对字符串属性写入 null 会被忽略，统一写入空串释放引用；
+		// serialized 置为 null 作为已清理标记，供 getResult()/hasResult() 判断。
+		$this->result = "";
+		$this->serialized = null;
+		$this->taskId = null;
+		$this->crashed = null;
 		foreach($this as $p => $v){
-			if(!($v instanceof \Threaded) and !in_array($p, ["isFinished", "isGarbage", "cancelRun"])){
-				$this->{$p} = null;
+			$name = $p;
+			$accessible = true;
+			if(isset($p[0]) and $p[0] === "\0"){
+				$parts = explode("\0", $p);
+				if(count($parts) >= 3){
+					$name = $parts[2];
+					if($parts[1] !== "*" and $parts[1] !== __CLASS__){
+						// pmmpthread 的属性迭代键包含声明类；父类无权清理子类私有属性。
+						$accessible = false;
+					}
+				}
+			}
+			if(!$accessible or in_array($name, ["result", "serialized", "taskId", "crashed", "isFinished", "isGarbage", "cancelRun"])){
+				continue;
+			}
+			$shared = $v instanceof \Threaded;
+			if(!$shared and class_exists("pmmp\\thread\\ThreadSafe", false) and $v instanceof \pmmp\thread\ThreadSafe){
+				$shared = true;
+			}
+			if(!$shared){
+				$this->{$name} = is_string($v) ? "" : null;
 			}
 		}
 	}

@@ -148,8 +148,8 @@ class AuditPersistenceTest{
 	}
 
 	private static function schedulerTests(string $dir) : array{
-		if(!extension_loaded("pthreads")){
-			return [["async_persistence", true, "not exercised: PHP runtime lacks pthreads"]];
+		if(!extension_loaded("pthreads") and !extension_loaded("pmmpthread")){
+			return [["async_persistence", true, "not exercised: PHP runtime lacks a threading extension"]];
 		}
 		$logger = new class extends ThreadedLogger{
 			public $messages = "";

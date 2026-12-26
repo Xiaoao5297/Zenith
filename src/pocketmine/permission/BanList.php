@@ -155,7 +155,8 @@ class BanList{
 		$this->removeExpired();
 		$buffer = "";
 		if($flag === true){
-			$buffer .= "# 更新日期 " . strftime("%x %H:%M", time()) . " by " . Server::getInstance()->getName() . " " . Server::getInstance()->getPocketMineVersion() . "\n";
+			// strftime("%x %H:%M") 在默认 C locale 下等价于 date("m/d/y H:i")，改用 date() 以兼容 PHP 8.1+
+			$buffer .= "# 更新日期 " . date("m/d/y H:i", time()) . " by " . Server::getInstance()->getName() . " " . Server::getInstance()->getPocketMineVersion() . "\n";
 			$buffer .= "# 用户名 | 封禁日期 | 封禁管理员 | 解禁日期 | 原因\n\n";
 		}
 

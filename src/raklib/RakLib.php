@@ -20,6 +20,7 @@
 
 namespace raklib;
 
+require_once __DIR__ . "/../spl/ThreadCompat.php";
 
 //Dependencies check
 $errors = 0;
@@ -33,10 +34,7 @@ if(!extension_loaded("sockets")){
 	++$errors;
 }
 
-if(!extension_loaded("pthreads")){
-	echo "[CRITICAL] Unable to find the pthreads extension." . PHP_EOL;
-	++$errors;
-}else{
+if(extension_loaded("pthreads")){
 	$pthreads_version = phpversion("pthreads");
 	if(substr_count($pthreads_version, ".") < 2){
 		$pthreads_version = "0.$pthreads_version";
@@ -46,6 +44,19 @@ if(!extension_loaded("pthreads")){
 		echo "[CRITICAL] pthreads >= 3.0.0 is required, while you have $pthreads_version.";
 		++$errors;
 	}
+}elseif(extension_loaded("pmmpthread")){
+	$pmmpthread_version = phpversion("pmmpthread");
+	if(substr_count($pmmpthread_version, ".") < 2){
+		$pmmpthread_version = "0.$pmmpthread_version";
+	}
+
+	if(version_compare($pmmpthread_version, "6.0.0") < 0){
+		echo "[CRITICAL] pmmpthread >= 6.0.0 is required, while you have $pmmpthread_version." . PHP_EOL;
+		++$errors;
+	}
+}else{
+	echo "[CRITICAL] Unable to find the pthreads extension. Install pthreads or pmmpthread." . PHP_EOL;
+	++$errors;
 }
 
 if($errors > 0){

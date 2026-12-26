@@ -15,6 +15,8 @@
  * GNU General Public License for more details.
 */
 
+require_once __DIR__ . "/ThreadCompat.php";
+
 abstract class ThreadedLoggerAttachment extends \Threaded implements \LoggerAttachment{
 
     /** @var \ThreadedLoggerAttachment */

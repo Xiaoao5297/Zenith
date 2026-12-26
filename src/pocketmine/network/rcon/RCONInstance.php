@@ -6,6 +6,8 @@ use pocketmine\Thread;
 use pocketmine\utils\Binary;
 use pocketmine\utils\MainLogger;
 
+require_once __DIR__ . "/../../../spl/ThreadCompat.php";
+
 class RCONInstance extends Thread{
 	private const AUTHENTICATING = 0;
 	private const AUTHENTICATED = 1;
@@ -65,7 +67,7 @@ class RCONInstance extends Thread{
 		});
 	}
 
-	public function run(){
+	public function run() : void{
 		// Keep client sockets and frame buffers local to their worker, not in shared thread state.
 		$clients = [];
 		$listener = $this->socket;

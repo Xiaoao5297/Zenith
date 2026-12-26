@@ -32,7 +32,7 @@ class AuditNetworkRconOfflineWorker extends RCONInstance{
 		$this->startSuccessfully = $startSuccessfully;
 	}
 
-	public function start(int $options = PTHREADS_INHERIT_ALL){
+	public function start(int $options = PTHREADS_INHERIT_ALL) : bool{
 		if(!$this->startSuccessfully){
 			// Simulate Thread::start() registering before its native start fails.
 			ThreadManager::getInstance()->add($this);
@@ -44,7 +44,7 @@ class AuditNetworkRconOfflineWorker extends RCONInstance{
 		return true;
 	}
 
-	public function isTerminated(){
+	public function isTerminated() : bool{
 		return $this->terminated;
 	}
 
@@ -79,7 +79,7 @@ class AuditNetworkRconBootstrapWorker extends RCONInstance{
 	public $dependenciesAbsent = false;
 	public $frameRoundTrip = false;
 
-	public function run(){
+	public function run() : void{
 		$this->dependenciesAbsent = !class_exists(RCONConnection::class, false)
 			&& !class_exists(\pocketmine\utils\Binary::class, false) && !class_exists(RCON::class, false)
 			&& empty(spl_autoload_functions());
