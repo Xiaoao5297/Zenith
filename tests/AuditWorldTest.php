@@ -62,7 +62,20 @@ class AuditWorldMemoryProvider extends Anvil{
 		if($this->failReads){
 			throw new \RuntimeException("mock read failure");
 		}
-		return $this->chunks[Level::chunkHash($x, $z)] ?? null;
+		$index = Level::chunkHash($x, $z);
+		if(isset($this->chunks[$index])){
+			return $this->chunks[$index];
+		}
+		if($create){
+			$chunk = Chunk::getEmptyChunk($x, $z, $this);
+			$this->chunks[$index] = $chunk;
+			return $chunk;
+		}
+		return null;
+	}
+
+	public function getName() : string{
+		return "audit-world";
 	}
 
 	public function setChunk($x, $z, FullChunk $chunk){
@@ -122,6 +135,7 @@ class AuditWorldServer extends Server{
 		$this->redstoneEnabled = false;
 		$this->scheduler = new class{
 			public $scheduled = 0;
+			public $tasks = [];
 
 			public function getAsyncTaskPoolSize(){
 				return 0;
@@ -129,6 +143,7 @@ class AuditWorldServer extends Server{
 
 			public function scheduleAsyncTask($task){
 				++$this->scheduled;
+				$this->tasks[] = $task;
 			}
 		};
 	}
@@ -402,6 +417,7 @@ class AuditWorldTest{
 		self::tiles($out, $chunk);
 		self::storage($out, $level);
 		self::chunkReadAndSend($out);
+		self::populationNeighborPreload($out);
 		return $out;
 	}
 
@@ -664,6 +680,62 @@ class AuditWorldTest{
 		$level->unregisterChunkLoader($loader, 4, 5);
 		$pending = self::property(Level::class, "chunkSendQueue")->getValue($level);
 		$out[] = ["chunk_loader_removal_clears_pending_send", !isset($pending[$index]) && isset($pending[$otherIndex]), "only the removed chunk's player reference is released"];
+	}
+
+	private static function populationNeighborPreload(array &$out){
+		$previousTimer = \pocketmine\event\Timings::$populationTimer;
+		\pocketmine\event\Timings::$populationTimer = new class{
+			public function startTiming(){
+			}
+			public function stopTiming(){
+			}
+		};
+		try{
+			$level = self::world();
+			$server = $level->getServer();
+			$level->populateChunk(0, 0, true);
+			$scheduler = $server->getScheduler();
+			$tasks = $scheduler->tasks;
+			$task = $tasks[0] ?? null;
+			$loadedRaw = $task instanceof \pocketmine\level\generator\PopulationTask ? $task->chunkLoaded : null;
+			$loaded = is_string($loadedRaw) ? @unserialize($loadedRaw) : null;
+			$allLoaded = is_array($loaded) and count($loaded) === 9;
+			if($allLoaded){
+				foreach($loaded as $value){
+					if($value !== true){
+						$allLoaded = false;
+						break;
+					}
+				}
+			}
+			$neighborsLoaded = true;
+			for($xx = -1; $xx <= 1; ++$xx){
+				for($zz = -1; $zz <= 1; ++$zz){
+					if(!$level->isChunkLoaded($xx, $zz)){
+						$neighborsLoaded = false;
+					}
+				}
+			}
+			$out[] = ["population_preloads_3x3_neighbors", $allLoaded and $neighborsLoaded and $server->scheduledTasks() === 1, "all 3x3 chunks are loaded before the population snapshot so edge decorations are written back"];
+
+			$level2 = self::world();
+			$server2 = $level2->getServer();
+			$provider2 = $level2->getProvider();
+			$level2->getChunk(0, 0, true);
+			$provider2->failReads = true;
+			$threw = false;
+			try{
+				$level2->populateChunk(0, 0, true);
+			}catch(\pocketmine\utils\ChunkException $e){
+				$threw = true;
+			}
+			$queue = self::property(Level::class, "chunkPopulationQueue")->getValue($level2);
+			$locks = self::property(Level::class, "chunkPopulationLock")->getValue($level2);
+			$deferred = $level2->isChunkReadDeferred(0, 0);
+			$out[] = ["population_neighbor_failure_defers_center", $threw and $server2->scheduledTasks() === 0 and $queue === [] and $locks === [] and $deferred, "a failed neighbor load aborts the population snapshot and defers the center chunk"];
+		}finally{
+			\pocketmine\event\Timings::$populationTimer = $previousTimer;
+		}
 	}
 
 	private static function asyncChunkTaskFailures(Level $level, Chunk $anvilChunk) : array{
