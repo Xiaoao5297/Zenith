@@ -4,13 +4,12 @@
 
 ## 介绍
 
-Zenith 是一个基于 PocketMine-MP 的核心，基于 SCAXE 和 Genisys 以及 Zenith（原 Incore）。
+Zenith 是一个基于 PocketMine-MP 的核心，基于 SCAXE 和 Genisys 以及 Incore（原 Incore-Pro）。
 
 特点：
 - 支持 `PHP 7.3` - `7.4`
 - 推荐使用 `PHP 7.3`
 - 兼容 PocketMine-MP 插件生态
-- 继承 axe 核心的优化思路，结合 Genisys 的架构设计
 
 说明：
 Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发者，尤其是需要兼容 PHP 7.3 的环境。
@@ -46,7 +45,6 @@ Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发�
 
 ## 部署注意事项
 
-- Zenith 面向旧版客户端，采用**离线身份模式**。客户端提供的玩家名和 UUID 不等同于经过验证的 Microsoft/Xbox 账号。不要仅凭这些字段授予管理员权限；对外开放前，请使用适配该版本的登录认证插件，并通过白名单和网络访问控制限制入口。白名单本身不能验证账号归属。
 - RCON 默认关闭。只应通过受限的管理网络或 VPN 使用，不要把 RCON 端口直接暴露给公网。
 - 新安装的世界配置默认使用 McRegion；此默认值只影响新建世界，不会改写或转换已有存档。
 - `world.yml` 的 `level-settings.convert-format` 是未实现的历史配置项。开启它不会转换已有存档；需要迁移时，请先备份，再用明确支持源格式和目标格式的工具处理副本。
