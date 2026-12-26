@@ -723,6 +723,7 @@ class NBT{
 	}
 
 	public function putString($v){
+		$v = (string) $v;
 		$this->putShort(strlen($v));
 		$this->buffer .= $v;
 	}
