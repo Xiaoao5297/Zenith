@@ -82,7 +82,7 @@ class CommandReader extends Thread{
 			}
 			$len = strlen($data);
 			for($i = 0; $i < $len; $i++){
-				$line = $editor->processByte($data{$i});
+				$line = $editor->processByte($data[$i]);
 				if($line !== null and $line !== ""){
 					$this->buffer[] = $line;
 				}
