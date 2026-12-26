@@ -5,7 +5,7 @@ Zenith — PocketMine-MP 分叉（Genisys / SCAXE 血统），纯 PHP 实现，�
 ## 环境与命令
 
 - PHP **7.3 – 8.3**（目标/验收版本 8.3.38，最低兼容 7.3.33）。共享源码仍需保持 PHP 7.3 可解析，禁止 PHP 8 专有语法：类型属性、箭头函数、`?->`、命名参数、联合类型、`match`。
-- 全量离线测试：`php tests/run-tests.php`（当前 1480 项断言，必须全绿；推荐 `php83 tests/run-tests.php`，版本矩阵 `bash tools/php-matrix.sh`）。
+- 全量离线测试：`php tests/run-tests.php`（当前 1590 项断言，必须全绿；推荐 `php83 tests/run-tests.php`，版本矩阵 `bash tools/php-matrix.sh`）。
 - 改完任一 PHP 文件执行 `php -l <file>`。
 - 启动开发服：`./start.sh`。它按 `bin/php`、`php83` 等顺序寻找 PHP 7.3–8.3（优先 8.3），没有 phar 时回退到 `src/pocketmine/PocketMine.php`。
 - 仓库没有 CI、没有代码生成、没有依赖锁文件，别去找 `composer install`。
