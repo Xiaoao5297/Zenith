@@ -8,7 +8,7 @@ Zenith 是一个基于 PocketMine-MP 的核心，基于 SCAXE 和 Genisys 以及
 
 特点：
 - 支持 `PHP 7.3` - `8.3`
-- 推荐使用 `PHP 8.3`
+- 推荐使用 `PHP 8.3` 或 `PHP 7.3`
 - 兼容 PocketMine-MP 插件生态
 
 说明：
