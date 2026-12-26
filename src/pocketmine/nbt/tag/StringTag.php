@@ -36,7 +36,6 @@ class StringTag extends NamedTag{
 	}
 
 	public function write(NBT $nbt){
-		$nbt->putShort(strlen($this->value));
-		$nbt->put($this->value);
+		$nbt->putString((string) $this->value);
 	}
 }
