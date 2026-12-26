@@ -4491,6 +4491,18 @@ class Level implements ChunkManager, Metadatable{
 			if($populate){
 				if(!isset($this->chunkPopulationQueue[$index])){
 					try{
+						// 装饰物可能跨越区块边界，必须先确保 3x3 邻居区块都已在内存中，
+						// 否则 PopulationTask 的快照会缺少邻居，边界处的树/水池等装饰会被静默截断。
+						for($xx = -1; $xx <= 1; ++$xx){
+							for($zz = -1; $zz <= 1; ++$zz){
+								if($xx === 0 and $zz === 0){
+									continue;
+								}
+								if($this->getChunk($x + $xx, $z + $zz, true) === null){
+									throw new ChunkException("Could not load neighbor chunk (" . ($x + $xx) . ", " . ($z + $zz) . ") for population");
+								}
+							}
+						}
 						$task = new PopulationTask($this, $chunk);
 					}catch(ChunkException $e){
 						// A failed neighbor read is not an absent neighbor. Do not schedule a blank snapshot.
