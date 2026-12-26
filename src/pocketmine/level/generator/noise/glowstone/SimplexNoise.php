@@ -18,10 +18,10 @@ class SimplexNoise extends PerlinNoise{
 	protected const G33 = self::G3 * 3.0 - 1.0;
 
 	/** @var Grad[] */
-	private static array $grad_3;
+	private static $grad_3;
 
 	/** @var int[] */
-	protected array $perm_mod_12 = [];
+	protected $perm_mod_12 = [];
 
 	public static function init() : void{
 		self::$grad_3 = [
@@ -334,9 +334,12 @@ class SimplexNoise extends PerlinNoise{
 // (array access is a lot slower than member access)
 final class Grad{
 
-	public float $x;
-	public float $y;
-	public float $z;
+	/** @var float */
+	public $x;
+	/** @var float */
+	public $y;
+	/** @var float */
+	public $z;
 
 	public function __construct(float $x, float $y, float $z){
 		$this->x = $x;

@@ -53,6 +53,12 @@ use raklib\protocol\UNCONNECTED_PONG;
 use raklib\RakLib;
 
 class SessionManager{
+	// Per 50 ms tick, independent budgets for discovery and opening connections.
+	// No extra round trip or change to the legacy wire format.
+	private const OFFLINE_REQUEST_LIMIT = 128;
+	private $discoveryRemaining = self::OFFLINE_REQUEST_LIMIT;
+	private $handshakeRemaining = self::OFFLINE_REQUEST_LIMIT;
+
 	protected $packetPool = [];
 
 	/** @var RakLibServer */
@@ -172,6 +178,8 @@ class SessionManager{
 		}
 
 		++$this->ticks;
+		$this->discoveryRemaining = self::OFFLINE_REQUEST_LIMIT;
+		$this->handshakeRemaining = self::OFFLINE_REQUEST_LIMIT;
 	}
 
 
@@ -193,6 +201,9 @@ class SessionManager{
 				$pid = ord($buffer{0});
 
 				if($pid === UNCONNECTED_PING::$ID){
+					if($this->discoveryRemaining === 0){
+						return true;
+					}
 					//No need to create a session for just pings
 					$packet = new UNCONNECTED_PING;
 					$packet->buffer = $buffer;
@@ -202,12 +213,20 @@ class SessionManager{
 						//SEC-021: forged/malformed ping (bad or missing magic) — drop silently
 						return true;
 					}
+					--$this->discoveryRemaining;
 					$pk = new UNCONNECTED_PONG();
 					$pk->serverID = $this->getID();
 					$pk->pingID = $packet->pingID;
 					$pk->serverName = $this->getName();
 					$this->sendPacket($pk, $source, $port);
 				}elseif(($packet = $this->getPacketFromPool($pid)) !== null){
+					if($packet instanceof OPEN_CONNECTION_REQUEST_1 or $packet instanceof OPEN_CONNECTION_REQUEST_2){
+						// Admit before creating or mutating the session so a dropped request can be retried.
+						if($this->handshakeRemaining === 0){
+							return true;
+						}
+						--$this->handshakeRemaining;
+					}
 					$packet->buffer = $buffer;
 					try{
 						$this->getSession($source, $port)->handlePacket($packet);
@@ -497,4 +516,3 @@ class SessionManager{
 		$this->registerPacket(ACK::$ID, ACK::class);
 	}
 }
-

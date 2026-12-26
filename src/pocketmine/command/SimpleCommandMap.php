@@ -93,6 +93,9 @@ use pocketmine\command\defaults\OplistCommand;
 use pocketmine\command\defaults\ClearbagCommand;
 
 class SimpleCommandMap implements CommandMap{
+	private const MAX_SELECTOR_ARGUMENTS = 64;
+	private const MAX_SELECTOR_EXPANSIONS = 1000;
+	private const MAX_SELECTOR_WORK = 8192;
 
 	/**
 	 * @var Command[]
@@ -236,52 +239,95 @@ class SimpleCommandMap implements CommandMap{
 		return true;
 	}
 
-	private function dispatchAdvanced(CommandSender $sender, Command $command, $label, array $args, $offset = 0, &$counter = 0){
-		//防止 /tp @a @a 之类的选择器组合产生 O(n²) 命令爆炸
-		if(++$counter > 1000){
+	private function dispatchAdvanced(CommandSender $sender, Command $command, $label, array $args, array $positions){
+		// Use the command's own gate (including OR permissions). Target-specific
+		// authorization is still enforced by execute() on each resolved invocation.
+		if(!$command->testPermission($sender)){
 			return;
 		}
-		if(isset($args[$offset])){
-			$argsTemp = $args;
-			switch($args[$offset]){
-				case "@a":
-					$p = $this->server->getOnlinePlayers();
-					if(count($p) <= 0){
-						$sender->sendMessage(TextFormat::RED . "No players online"); //TODO: add language
-					}else{
-						foreach($p as $player){
-							$argsTemp[$offset] = $player->getName();
-							$this->dispatchAdvanced($sender, $command, $label, $argsTemp, $offset + 1);
-						}
-					}
-					break;
-				case "@r":
-					$players = $this->server->getOnlinePlayers();
-					if(count($players) > 0){
-						$argsTemp[$offset] = $players[array_rand($players)]->getName();
-						$this->dispatchAdvanced($sender, $command, $label, $argsTemp, $offset + 1);
-					}
-					break;
-				case "@p":
-					if($sender instanceof Player){
-						$distance = 5;
-						$nearestPlayer = $sender;
-						foreach($sender->getLevel()->getPlayers() as $p){
-							if($p != $sender and (($dis = $p->distance($sender)) < $distance)){
-								$distance = $dis;
-								$nearestPlayer = $p;
-							}
-						}
-						if($distance != 5){
-							$argsTemp[$offset] = $nearestPlayer->getName();
-							$this->dispatchAdvanced($sender, $command, $label, $argsTemp, $offset + 1);
-						}else $sender->sendMessage(TextFormat::RED . "No player is near you!");
-					}else $sender->sendMessage(TextFormat::RED . "You must be a player!"); //TODO: add language
-					break;
-				default:
-					$this->dispatchAdvanced($sender, $command, $label, $argsTemp, $offset + 1);
+
+		// Charge the initial argument scan against the same budget as planning.
+		$work = self::MAX_SELECTOR_WORK - count($args);
+		$pending = [];
+		if(count($positions) > self::MAX_SELECTOR_ARGUMENTS or !$this->collectSelectorInvocations($sender, $args, $positions, 0, [], $work, $pending)){
+			$sender->sendMessage(TextFormat::RED . "Command selector expansion limit exceeded; nothing was run.");
+			return;
+		}
+		foreach($pending as $invocation){
+			if(is_string($invocation)){
+				$sender->sendMessage(TextFormat::RED . $invocation);
+			}else{
+				$command->execute($sender, $label, $invocation);
 			}
-		}else $command->execute($sender, $label, $args);
+		}
+	}
+
+	/** Collect in dispatch order without running commands until the whole plan fits. */
+	private function collectSelectorInvocations(CommandSender $sender, array $args, array $positions, int $depth, array $replacements, int &$work, array &$pending) : bool{
+		if(--$work < 0){
+			return false;
+		}
+		if(!isset($positions[$depth])){
+			// Charge the argument copy as well as visits to branches and candidates.
+			$work -= count($args);
+			if($work < 0 or count($pending) >= self::MAX_SELECTOR_EXPANSIONS){
+				return false;
+			}
+			$pending[] = array_replace($args, $replacements);
+			return true;
+		}
+
+		$position = $positions[$depth];
+		$selector = $args[$position];
+		$message = null;
+		if($selector === "@p" and !($sender instanceof Player)){
+			$players = [];
+			$message = "You must be a player!";
+		}else{
+			if($selector === "@p"){
+				$level = $sender->getLevel();
+				$players = $level !== null ? $level->getPlayers() : [];
+			}else{
+				$players = $this->server->getOnlinePlayers();
+			}
+			$work -= count($players);
+			if($work < 0){
+				return false;
+			}
+
+			if($selector === "@p"){
+				$nearest = null;
+				$distance = 5;
+				foreach($players as $player){
+					if($player !== $sender and ($candidateDistance = $player->distance($sender)) < $distance){
+						$nearest = $player;
+						$distance = $candidateDistance;
+					}
+				}
+				$players = $nearest !== null ? [$nearest] : [];
+				if($nearest === null){
+					$message = "No player is near you!";
+				}
+			}elseif($selector === "@r" and $players !== []){
+				$players = [$players[array_rand($players)]];
+			}elseif($selector === "@a" and $players === []){
+				$message = "No players online";
+			}
+		}
+
+		if($message !== null){
+			if(count($pending) >= self::MAX_SELECTOR_EXPANSIONS){
+				return false;
+			}
+			$pending[] = $message;
+		}
+		foreach($players as $player){
+			$replacements[$position] = $player->getName();
+			if(!$this->collectSelectorInvocations($sender, $args, $positions, $depth + 1, $replacements, $work, $pending)){
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public function dispatch(CommandSender $sender, $commandLine){
@@ -300,8 +346,19 @@ class SimpleCommandMap implements CommandMap{
 
 		$target->timings->startTiming();
 		try{
+			$positions = [];
 			if($this->server->advancedCommandSelector){
-				$this->dispatchAdvanced($sender, $target, $sentCommandLabel, $args);
+				foreach($args as $position => $arg){
+					if($arg === "@a" or $arg === "@r" or $arg === "@p"){
+						$positions[] = $position;
+						if(count($positions) > self::MAX_SELECTOR_ARGUMENTS){
+							break;
+						}
+					}
+				}
+			}
+			if($positions !== []){
+				$this->dispatchAdvanced($sender, $target, $sentCommandLabel, $args, $positions);
 			}else{
 				$target->execute($sender, $sentCommandLabel, $args);
 			}

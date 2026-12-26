@@ -610,41 +610,36 @@ class AntiCheat{
 	/**
 	 * 切换手持物品（从 PlayerInventory::setHeldItemSlot 调用）。
 	 */
-	public function onItemHeld(Player $player, \pocketmine\item\Item $item){
-		if(!$this->enabled) return;
+	public function onItemHeld(Player $player, \pocketmine\item\Item $item) : bool{
+		if(!$this->enabled) return true;
 
 		/** @var ItemCheck $itemCheck */
 		if(($itemCheck = $this->getCheck(ItemCheck::class)) !== null){
-			$itemCheck->check($player, $item);
+			return $itemCheck->check($player, $item);
 		}
+		return true;
 	}
 
 	/**
-	 * 库存槽位写入（SEC-009，从 BaseInventory::setItem / PlayerInventory::setItem 调用）。
-	 *
-	 * 覆盖所有 setItem 路径：ContainerSetSlot 事务、创造拿取、插件写入等。
-	 * 仅由库存层在"来源可能为客户端"（holder 是玩家或库存有 viewer）时调用，
-	 * 服务端内部自动化写入不会进入此方法，无需在此再做豁免。
-	 *
-	 * 事件路径无返回值：flag 走 ViolationManager 缓冲（alert/punish 双模式自动生效），
-	 * 不抛异常、不在此踢人。playerException 防御与 onItemHeld 一致。
+	 * 槽位写入判定（SEC-009）。返回 false 表示不得写入，绝不搜索或移除背包里的其他物品。
+	 * 事务预检先排除可预知的拒绝；实际写入仍检查插件事件返回的物品。
 	 */
-	public function onItemSet(Inventory $inventory, int $index, \pocketmine\item\Item $item){
-		if(!$this->enabled) return;
+	public function onItemSet(Inventory $inventory, int $index, \pocketmine\item\Item $item, bool $preflight = false) : bool{
+		if(!$this->enabled) return true;
 
 		// 仅检测玩家自己的背包：holder 必须是 Player。
 		// 带 viewer 的 tile 库存（箱子/熔炉等）不归因到"第一个浏览者"——
 		// 打开界面的无辜玩家不应为插件/自动化写入的物品背锅（punish 模式下会被误移除物品）。
 		$holder = $inventory->getHolder();
 		if(!($holder instanceof Player) or !$holder->isOnline()){
-			return;
+			return true;
 		}
-		$player = $holder;
 
 		/** @var ItemCheck $itemCheck */
 		if(($itemCheck = $this->getCheck(ItemCheck::class)) !== null){
-			$itemCheck->check($player, $item);
+			return $itemCheck->check($holder, $item, $preflight);
 		}
+		return true;
 	}
 
 	/**

@@ -7,11 +7,14 @@ namespace pocketmine\level\generator\noise\bukkit;
 abstract class NoiseGenerator{
 
 	/** @var int[] */
-	protected array $perm = [];
+	protected $perm = [];
 
-	protected float $offset_x;
-	protected float $offset_y;
-	protected float $offset_z;
+	/** @var float */
+	protected $offset_x = 0.0;
+	/** @var float */
+	protected $offset_y = 0.0;
+	/** @var float */
+	protected $offset_z = 0.0;
 
 	public static function floor(float $x) : int{
 		return $x >= 0 ? (int) $x : (int) $x - 1;

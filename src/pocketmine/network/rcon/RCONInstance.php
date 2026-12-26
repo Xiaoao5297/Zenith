@@ -7,6 +7,11 @@ use pocketmine\utils\Binary;
 use pocketmine\utils\MainLogger;
 
 class RCONInstance extends Thread{
+	private const AUTHENTICATING = 0;
+	private const AUTHENTICATED = 1;
+	private const CLOSE_AFTER_REPLY = -1;
+	private const COMMAND_TIMEOUT = 5.0;
+
 	public $stop;
 	public $cmd;
 	public $response;
@@ -16,11 +21,14 @@ class RCONInstance extends Thread{
 	private $password;
 	private $maxClients;
 	private $waiting;
+	private $ready = false;
+	private $exited = false;
+	private $failureReason;
 
 	/** @var MainLogger */
 	private $logger;
 
-	public $serverStatus;
+	public $serverStatus = "a:0:{}";
 
 	public function isWaiting(){
 		return $this->waiting === true;
@@ -36,176 +44,154 @@ class RCONInstance extends Thread{
 		$this->socket = $socket;
 		$this->password = $password;
 		$this->maxClients = (int) $maxClients;
-		for($n = 0; $n < $this->maxClients; ++$n){
-			$this->{"client" . $n} = null;
-			$this->{"status" . $n} = 0;
-			$this->{"timeout" . $n} = 0;
-		}
-
-		$this->start();
 	}
 
-	private function writePacket($client, $requestID, $packetType, $payload){
-		$pk = Binary::writeLInt((int) $requestID)
-			. Binary::writeLInt((int) $packetType)
-			. $payload
-			. "\x00\x00"; //Terminate payload and packet
-		return socket_write($client, Binary::writeLInt(strlen($pk)) . $pk);
+	public function isReady() : bool{
+		return $this->ready;
 	}
 
-	private function readPacket($client, &$size, &$requestID, &$packetType, &$payload){
-		socket_set_nonblock($client);
-		$d = @socket_read($client, 4);
-		if($this->stop === true){
-			return false;
-		}elseif($d === false){
-			return null;
-		}elseif($d === "" or strlen($d) < 4){
-			return false;
-		}
-		socket_set_block($client);
-		$size = Binary::readLInt($d);
-		if($size < 0 or $size > 65535){
-			return false;
-		}
-		$requestID = Binary::readLInt(socket_read($client, 4));
-		$packetType = Binary::readLInt(socket_read($client, 4));
-		$payload = rtrim(socket_read($client, $size + 2)); //Strip two null bytes
-		return true;
+	public function hasExited() : bool{
+		return $this->exited;
+	}
+
+	public function getFailureReason() : ?string{
+		return $this->failureReason;
 	}
 
 	public function close(){
-		$this->stop = true;
+		$this->synchronized(function(){
+			$this->stop = true;
+			$this->notify();
+		});
 	}
 
 	public function run(){
-
-		while($this->stop !== true){
-			$this->synchronized(function(){
-				$this->wait(2000);
-			});
-			$r = [$socket = $this->socket];
-			$w = null;
-			$e = null;
-			if(socket_select($r, $w, $e, 0) === 1){
-				if(($client = socket_accept($this->socket)) !== false){
-					socket_set_block($client);
-					socket_set_option($client, SOL_SOCKET, SO_KEEPALIVE, 1);
-					$done = false;
-					for($n = 0; $n < $this->maxClients; ++$n){
-						if($this->{"client" . $n} === null){
-							$this->{"client" . $n} = $client;
-							$this->{"status" . $n} = 0;
-							$this->{"timeout" . $n} = microtime(true) + 5;
-							$done = true;
-							break;
-						}
-					}
-					if($done === false){
-						@socket_close($client);
-					}
-				}
+		// Keep client sockets and frame buffers local to their worker, not in shared thread state.
+		$clients = [];
+		$listener = $this->socket;
+		try{
+			// The parent thread's autoload registrations are not inherited by pthreads.
+			if(!class_exists(RCONConnection::class, false)){
+				require_once __DIR__ . "/RCONConnection.php";
 			}
-
-			for($n = 0; $n < $this->maxClients; ++$n){
-				$client = &$this->{"client" . $n};
-				if($client !== null){
-					if($this->{"status" . $n} !== -1 and $this->stop !== true){
-						if($this->{"status" . $n} === 0 and $this->{"timeout" . $n} < microtime(true)){ //Timeout
-							$this->{"status" . $n} = -1;
-							continue;
-						}
-						$p = $this->readPacket($client, $size, $requestID, $packetType, $payload);
-						if($p === false){
-							$this->{"status" . $n} = -1;
-							continue;
-						}elseif($p === null){
-							continue;
-						}
-
-						switch($packetType){
-							case 9: //Protocol check
-								if($this->{"status" . $n} !== 1){
-									$this->{"status" . $n} = -1;
-									continue;
-								}
-								$this->writePacket($client, $requestID, 0, RCON::PROTOCOL_VERSION);
-								if($payload == RCON::PROTOCOL_VERSION) $this->logger->setSendMsg(true); //GeniRCON output
-								break;
-							case 4: //Logger
-								if($this->{"status" . $n} !== 1){
-									$this->{"status" . $n} = -1;
-									continue;
-								}
-								$res = (array) [
-									"serverStatus" => unserialize($this->serverStatus, ["allowed_classes" => false]),
-									"logger" => str_replace("\n", "\r\n", trim($this->logger->getMessages()))
-								];
-								$this->writePacket($client, $requestID, 0, serialize($res));
-								break;
-							case 3: //Login
-								if($this->{"status" . $n} !== 0){
-									$this->{"status" . $n} = -1;
-									continue;
-								}
-								if(hash_equals($this->password, $payload)){
-									socket_getpeername($client, $addr, $port);
-									$this->writePacket($client, $requestID, 2, "");
-									$this->{"status" . $n} = 1;
-								}else{
-									$this->{"status" . $n} = -1;
-									$this->writePacket($client, -1, 2, "");
-									continue;
-								}
-								break;
-							case 2: //Command
-								if($this->{"status" . $n} !== 1){
-									$this->{"status" . $n} = -1;
-									continue;
-								}
-								if(strlen($payload) > 0){
-									/*
-									 * Whole handshake under the object monitor: only one command may be
-									 * pending per worker at a time, and the response slot can only be
-									 * consumed by the instance that submitted it, so responses can never
-									 * be delivered to a different client (or contain a stale one).
-									 */
-									$this->synchronized(function() use (&$client, &$requestID, $payload){
-										$this->cmd = ltrim($payload);
-										$this->response = "";
-										$this->responseReady = false;
-										$this->waiting = true;
-										//Bounded wait: a dead or wedged main thread must not block us forever.
-										//wait()'s return value does not reliably distinguish notify from
-										//timeout on all pthreads builds, so the responseReady sentinel
-										//(set by the main thread under the lock in RCON's check handler)
-										//is the authoritative predicate.
-										$this->wait(5000);
-										$this->waiting = false;
-										$out = $this->responseReady ? $this->response : "Server busy, try again later";
-										$this->writePacket($client, $requestID, 0, str_replace("\n", "\r\n", trim($out)));
-										$this->cmd = "";
-										$this->response = "";
-										$this->responseReady = false;
-									});
-								}
-								break;
-						}
-
+			if(!class_exists(Binary::class, false)){
+				require_once __DIR__ . "/../../utils/Binary.php";
+			}
+			if(!class_exists(RCON::class, false)){
+				require_once __DIR__ . "/RCON.php";
+			}
+			$this->ready = true;
+			while(!$this->stop){
+				usleep(2000);
+				$r = [$listener];
+				$w = null;
+				$e = null;
+				if(!$this->stop and socket_select($r, $w, $e, 0) === 1 and ($socket = @socket_accept($listener)) !== false){
+					if(count($clients) < $this->maxClients and socket_set_nonblock($socket)){
+						socket_set_option($socket, SOL_SOCKET, SO_KEEPALIVE, 1);
+						$clients[] = [new RCONConnection($socket), self::AUTHENTICATING, self::now() + RCONConnection::FRAME_TIMEOUT];
 					}else{
-						@socket_set_option($client, SOL_SOCKET, SO_LINGER, ["l_onoff" => 1, "l_linger" => 1]);
-						@socket_shutdown($client, 2);
-						@socket_set_block($client);
-						@socket_read($client, 1);
-						@socket_close($client);
-						$this->{"status" . $n} = 0;
-						$this->{"client" . $n} = null;
+						socket_close($socket);
+					}
+				}
+				foreach($clients as $n => [$client, $status, $authDeadline]){
+					if($this->stop){
+						break;
+					}
+					$now = self::now();
+					$flushed = $client->flush($now);
+					if($flushed === null){
+						continue;
+					}
+					if($flushed === false or $status === self::CLOSE_AFTER_REPLY or ($status === self::AUTHENTICATING and $now >= $authDeadline)){
+						$client->close();
+						unset($clients[$n]);
+						continue;
+					}
+					$packet = $client->readPacket($now);
+					if($packet === null){
+						continue;
+					}
+					if($packet === false or !$this->handlePacket($client, $status, $packet)){
+						$client->close();
+						unset($clients[$n]);
+					}else{
+						$clients[$n][1] = $status;
 					}
 				}
 			}
+		}catch(\Throwable $e){
+			$this->failureReason = get_class($e) . ": " . $e->getMessage();
+		}finally{
+			foreach($clients as [$client]){
+				$client->close();
+			}
+			$this->exited = true;
 		}
-		unset($this->socket, $this->cmd, $this->response, $this->responseReady, $this->stop);
-		exit(0);
+	}
+
+	private function handlePacket(RCONConnection $client, int &$status, array $packet) : bool{
+		[$requestID, $packetType, $payload] = $packet;
+		switch($packetType){
+			case 9: // Protocol check
+				if($status !== self::AUTHENTICATED){
+					return false;
+				}
+				if($payload == RCON::PROTOCOL_VERSION){
+					$this->logger->setSendMsg(true); // GeniRCON output
+				}
+				return $client->queuePacket($requestID, 0, (string) RCON::PROTOCOL_VERSION, self::now());
+			case 4: // Logger
+				if($status !== self::AUTHENTICATED){
+					return false;
+				}
+				$res = [
+					"serverStatus" => unserialize($this->serverStatus, ["allowed_classes" => false]),
+					"logger" => str_replace("\n", "\r\n", trim($this->logger->getMessages()))
+				];
+				return $client->queuePacket($requestID, 0, serialize($res), self::now());
+			case 3: // Login
+				if($status !== self::AUTHENTICATING){
+					return false;
+				}
+				$status = hash_equals($this->password, $payload) ? self::AUTHENTICATED : self::CLOSE_AFTER_REPLY;
+				return $client->queuePacket($status === self::AUTHENTICATED ? $requestID : -1, 2, "", self::now());
+			case 2: // Command
+				if($status !== self::AUTHENTICATED){
+					return false;
+				}
+				if($payload === ""){
+					return true;
+				}
+				// Keep the command/response handoff atomic, but perform socket I/O outside the monitor.
+				$out = $this->synchronized(function() use ($payload){
+					if($this->stop){
+						return "";
+					}
+					$this->cmd = ltrim($payload);
+					$this->response = "";
+					$this->responseReady = false;
+					$this->waiting = true;
+					// Bound the response wait, not main-thread command or plugin execution.
+					$deadline = self::now() + self::COMMAND_TIMEOUT;
+					while(!$this->responseReady and !$this->stop and ($remaining = $deadline - self::now()) > 0){
+						// pthreads wait() takes microseconds; recheck the predicate after every wakeup.
+						$this->wait((int) ceil($remaining * 1000000));
+					}
+					$this->waiting = false;
+					$out = $this->responseReady ? $this->response : "Server busy, try again later";
+					$this->cmd = "";
+					$this->response = "";
+					$this->responseReady = false;
+					return $out;
+				});
+				return $client->queuePacket($requestID, 0, str_replace("\n", "\r\n", trim($out)), self::now());
+		}
+		return true;
+	}
+
+	private static function now() : float{
+		return hrtime(true) / 1000000000;
 	}
 
 	public function getThreadName(){

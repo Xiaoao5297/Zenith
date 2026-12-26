@@ -21,11 +21,15 @@
 
 namespace pocketmine\scheduler;
 
+use pocketmine\utils\Utils;
+
 class FileWriteTask extends AsyncTask{
 
 	private $path;
 	private $contents;
 	private $flags;
+	/** @var string|null Scalar pthreads handoff: null not run, empty success, otherwise failure stage. */
+	private $writeStatus = null;
 
 	public function __construct($path, $contents, $flags = 0){
 		$this->path = $path;
@@ -35,38 +39,26 @@ class FileWriteTask extends AsyncTask{
 
 	public function onRun(){
 		try{
-			if($this->flags !== 0){
-				file_put_contents($this->path, $this->contents, (int) $this->flags);
-				return;
-			}
-			$path = $this->path;
-			$dir = dirname($path);
-			if(!is_dir($dir)){
-				@mkdir($dir, 0777, true);
-			}
-			$tmp = $path . ".tmp." . getmypid() . "." . bin2hex(random_bytes(6));
-			$fp = @fopen($tmp, "wb");
-			if($fp === false){
-				return;
-			}
-			$len = strlen($this->contents);
-			$written = 0;
-			while($written < $len){
-				$n = @fwrite($fp, substr($this->contents, $written));
-				if($n === false or $n === 0){
-					break;
-				}
-				$written += $n;
-			}
-			@fflush($fp);
-			@fclose($fp);
-			if($written === $len){
-				@rename($tmp, $path);
+			if(!is_string($this->contents)){
+				$error = "encode: expected file contents";
+			}elseif($this->flags !== 0){
+				// 保留插件传入 FILE_APPEND 等标志的原有语义；核心存档均走原子替换。
+				$error = @file_put_contents($this->path, $this->contents, $this->flags) === strlen($this->contents) ? null : "write: incomplete file";
 			}else{
-				@unlink($tmp);
+				Utils::atomicWriteFile($this->path, $this->contents, $error);
 			}
-		}catch (\Throwable $e){
-
+			$status = $error ?? "";
+		}catch(\Throwable $e){
+			$status = "exception: " . $e->getMessage();
 		}
+		$this->writeStatus = $status;
+	}
+
+	public function getPath() : string{
+		return $this->path;
+	}
+
+	public function getWriteStatus() : ?string{
+		return $this->writeStatus;
 	}
 }

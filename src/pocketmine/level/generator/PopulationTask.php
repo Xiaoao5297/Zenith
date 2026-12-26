@@ -3,6 +3,7 @@ namespace pocketmine\level\generator;
 
 
 use pocketmine\item\Item;
+use pocketmine\event\level\GeneratorTimingEvent;
 use pocketmine\level\format\FullChunk;
 use pocketmine\level\Level;
 use pocketmine\level\SimpleChunkManager;
@@ -53,6 +54,11 @@ class PopulationTask extends AsyncTask{
 	/** @var string|null */
 	public $errorMessage = null;
 
+	/** @var string 世界名，用于主线程事件 */
+	public $levelName = "";
+	/** @var bool 是否在 worker 中采集阶段数据 */
+	public $timingEnabled = false;
+
 	/** @var string JSON，避免 pthreads 把数组转成不可覆盖的 Threaded */
 	public $deferredChests = "";
 	/** @var string JSON */
@@ -65,6 +71,8 @@ class PopulationTask extends AsyncTask{
 		$this->chunkClass = get_class($chunk);
 		$this->chunkX = $chunk->getX();
 		$this->chunkZ = $chunk->getZ();
+		$this->levelName = $level->getName();
+		$this->timingEnabled = (bool) $level->getServer()->getProperty("debug.generator-timing", false);
 
 		for($i = 0; $i < 9; ++$i){
 			if($i === 4){
@@ -92,10 +100,24 @@ class PopulationTask extends AsyncTask{
 		}
 	}
 
-	private function logGeneratorTiming(Generator $generator, $stage, $startTime, $startMemory){
-		if(method_exists($generator, "logExternalTiming")){
-			$generator->logExternalTiming($this->chunkX, $this->chunkZ, $stage, $startTime, $startMemory);
+	/**
+	 * 取一次计时起点；关闭采集时不读取时钟和内存，返回 null。
+	 *
+	 * @return array [float|null, int|null]
+	 */
+	private function timingMark(){
+		if(!$this->timingEnabled){
+			return [null, null];
 		}
+
+		return [microtime(true), memory_get_usage(false)];
+	}
+
+	private function recordGeneratorTiming(Generator $generator, $stage, $startTime, $startMemory){
+		if(!$this->timingEnabled || $startTime === null || !method_exists($generator, "recordExternalTiming")){
+			return;
+		}
+		$generator->recordExternalTiming($this->chunkX, $this->chunkZ, $stage, $startTime, $startMemory);
 	}
 
 	private function runPopulation(){
@@ -106,6 +128,11 @@ class PopulationTask extends AsyncTask{
 		if($manager === null or $generator === null){
 			$this->state = false;
 			return;
+		}
+
+		if($this->timingEnabled && method_exists($generator, "takeTimingRecords")){
+			// 丢弃上一个任务可能遗留的记录，保证本次结果只包含本任务阶段。
+			$generator->takeTimingRecords();
 		}
 
 		/** @var FullChunk[] $chunks */
@@ -163,18 +190,18 @@ class PopulationTask extends AsyncTask{
 		}
 
 		$chunk = $manager->getChunk($chunk->getX(), $chunk->getZ());
-		$postStart = microtime(true); $postMemory = memory_get_usage(false);
+		list($postStart, $postMemory) = $this->timingMark();
 		$chunk->recalculateHeightMap();
-		$this->logGeneratorTiming($generator, "post-heightmap", $postStart, $postMemory);
+		$this->recordGeneratorTiming($generator, "post-heightmap", $postStart, $postMemory);
 
-		$postStart = microtime(true); $postMemory = memory_get_usage(false);
+		list($postStart, $postMemory) = $this->timingMark();
 		$chunk->populateSkyLight();
-		$this->logGeneratorTiming($generator, "post-skylight", $postStart, $postMemory);
+		$this->recordGeneratorTiming($generator, "post-skylight", $postStart, $postMemory);
 
 		$chunk->setLightPopulated();
 		$chunk->setPopulated();
 
-		$postStart = microtime(true); $postMemory = memory_get_usage(false);
+		list($postStart, $postMemory) = $this->timingMark();
 		$this->chunk = $chunk->toFastBinary();
 
 		$manager->setChunk($chunk->getX(), $chunk->getZ(), null);
@@ -198,7 +225,14 @@ class PopulationTask extends AsyncTask{
 
 			$this->{"chunk$i"} = $chunks[$i] !== null ? $chunks[$i]->toFastBinary() : null;
 		}
-		$this->logGeneratorTiming($generator, "post-serialize", $postStart, $postMemory);
+		$this->recordGeneratorTiming($generator, "post-serialize", $postStart, $postMemory);
+
+		if($this->timingEnabled && method_exists($generator, "takeTimingRecords")){
+			$records = $generator->takeTimingRecords();
+			if(count($records) > 0){
+				$this->setResult($records);
+			}
+		}
 
 		$manager->cleanChunks();
 	}
@@ -271,7 +305,19 @@ class PopulationTask extends AsyncTask{
 				$level->cancelChunkPopulation($chunk->getX(), $chunk->getZ());
 			}
 			$this->applyDeferredTiles($level);
+			$this->dispatchTimingEvent($server);
 		}
+	}
+
+	private function dispatchTimingEvent(Server $server){
+		if(!$this->timingEnabled || !$this->hasResult()){
+			return;
+		}
+		$stages = $this->getResult();
+		if(!is_array($stages) || count($stages) === 0){
+			return;
+		}
+		$server->getPluginManager()->callEvent(new GeneratorTimingEvent("population", $this->levelName, $this->chunkX, $this->chunkZ, $stages));
 	}
 
 	private function applyDeferredTiles(Level $level){

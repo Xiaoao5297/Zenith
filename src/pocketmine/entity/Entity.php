@@ -1646,10 +1646,19 @@ abstract class Entity extends Location implements Metadatable{
         $maxZ = Math::ceilFloat($probe->maxZ);
         $highestTop = null;
 
+        $level = $this->level;
+        // 只有未被改写的 Level 才能安全使用整数坐标热路径；子类可能
+        // 改写 getBlock() 合成越界方块或保留传入的 Vector3，继续走原语义。
+        $exactLevel = get_class($level) === Level::class;
+
         for($x = $minX; $x <= $maxX; ++$x){
             for($y = $minY; $y <= $maxY; ++$y){
                 for($z = $minZ; $z <= $maxZ; ++$z){
-                    $block = $this->level->getBlock(new Vector3($x, $y, $z));
+                    if($exactLevel){
+                        $block = $level->getBlockAt($x, $y, $z);
+                    }else{
+                        $block = $level->getBlock(new Vector3($x, $y, $z));
+                    }
                     if($block->getId() === Block::AIR){
                         continue;
                     }
@@ -1789,10 +1798,19 @@ abstract class Entity extends Location implements Metadatable{
         $maxZ = Math::ceilFloat($probe->maxZ);
         $highestTop = null;
 
+        $level = $this->level;
+        // 只有未被改写的 Level 才能安全使用整数坐标热路径；子类可能
+        // 改写 getBlock() 合成越界方块或保留传入的 Vector3，继续走原语义。
+        $exactLevel = get_class($level) === Level::class;
+
         for($x = $minX; $x <= $maxX; ++$x){
             for($y = $minY; $y <= $maxY; ++$y){
                 for($z = $minZ; $z <= $maxZ; ++$z){
-                    $block = $this->level->getBlock(new Vector3($x, $y, $z));
+                    if($exactLevel){
+                        $block = $level->getBlockAt($x, $y, $z);
+                    }else{
+                        $block = $level->getBlock(new Vector3($x, $y, $z));
+                    }
                     if($block->getId() === Block::AIR or $block->canPassThrough()){
                         continue;
                     }
@@ -1814,6 +1832,12 @@ abstract class Entity extends Location implements Metadatable{
                         }
 
                         if($footY < $bb->minY - self::PARTIAL_BLOCK_GROUND_EPSILON){
+                            continue;
+                        }
+
+                        // 仅对未改写的 Level 跳过不会改变最高顶面的碰撞查询；
+                        // 子类可能让 getCollisionCubes 带有额外语义，保持原调用。
+                        if($exactLevel and $highestTop !== null and $bb->maxY <= $highestTop){
                             continue;
                         }
 
@@ -2230,8 +2254,8 @@ abstract class Entity extends Location implements Metadatable{
                     }
                 }
             }
-            if($this->linkedType != 0 and $this->linkedEntity !== null){
-                $this->linkedEntity->setLinked(0, $this);
+            if($this->linkedEntity !== null){
+                $this->setLinked(0, $this->linkedEntity);
             }
             if($this->chunk !== null){
                 $this->chunk->removeEntity($this);
@@ -2362,38 +2386,43 @@ abstract class Entity extends Location implements Metadatable{
     }
 
     public function setLinked($type, Entity $entity){
-        if($type != 0 and $entity === null){
-            return false;
-        }
         if($entity === $this){
             return false;
         }
         switch($type){
             case 0:
-                if($this->linkedType == 0){
+                if($this->linkedEntity !== $entity and $entity->linkedEntity !== $this){
                     return true;
                 }
-                $this->linkedType = 0;
-                $pk = new SetEntityLinkPacket();
-                $pk->from = $entity->getId();
-                $pk->to = $this->getId();
-                $pk->type = 3;
-                $this->server->broadcastPacket($this->level->getPlayers(), $pk);
-                if($this instanceof Player){
-                    $pk = new SetEntityLinkPacket();
-                    $pk->from = $entity->getId();
-                    $pk->to = 0;
-                    $pk->type = 3;
-                    $this->dataPacket($pk);
+                $unlinkThis = $this->linkedEntity === $entity || $this->linkedEntity === null;
+                $unlinkOther = $entity->linkedEntity === $this || $entity->linkedEntity === null;
+                // Clear both references before notifications, even if a link type was lost.
+                if($unlinkThis){
+                    $this->linkedType = 0;
+                    $this->linkedEntity = null;
                 }
-                if($this->linkedEntity->getLinkedType()){
-                    $this->linkedEntity->setLinked(0, $this);
+                if($unlinkOther){
+                    $entity->linkedType = 0;
+                    $entity->linkedEntity = null;
                 }
-                $this->linkedEntity = null;
+                if($unlinkThis){
+                    $this->onVehicleUnlinked($entity);
+                    $this->sendVehicleUnlink($entity);
+                }
+                if($unlinkOther){
+                    $entity->onVehicleUnlinked($this);
+                    $entity->sendVehicleUnlink($this);
+                }
                 return true;
             case 1:
-                if(!$entity->isAlive()){
+                if($this->closed or $entity->closed or !$entity->isAlive()){
                     return false;
+                }
+                if($this->linkedEntity !== null and $this->linkedEntity !== $entity){
+                    $this->setLinked(0, $this->linkedEntity);
+                }
+                if($entity->linkedEntity !== null and $entity->linkedEntity !== $this){
+                    $entity->setLinked(0, $entity->linkedEntity);
                 }
                 $this->linkedEntity = $entity;
                 $this->linkedType = 1;
@@ -2413,7 +2442,7 @@ abstract class Entity extends Location implements Metadatable{
                 }
                 return true;
             case 2:
-                if(!$entity->isAlive()){
+                if($this->closed or $entity->closed or !$entity->isAlive()){
                     return false;
                 }
                 if($entity->getLinkedEntity() !== $this){
@@ -2424,6 +2453,27 @@ abstract class Entity extends Location implements Metadatable{
                 return true;
             default:
                 return false;
+        }
+    }
+
+    protected function onVehicleUnlinked(Entity $entity){
+    }
+
+    private function sendVehicleUnlink(Entity $entity){
+        if($this->level !== null){
+            $pk = new SetEntityLinkPacket();
+            $pk->from = $entity->getId();
+            $pk->to = $this->getId();
+            $pk->type = 3;
+            $this->server->broadcastPacket($this->level->getPlayers(), $pk);
+        }
+        if($this instanceof Player and !$this->closed){
+            $this->setDataFlag(self::DATA_FLAGS, self::DATA_FLAG_RIDING, false);
+            $pk = new SetEntityLinkPacket();
+            $pk->from = $entity->getId();
+            $pk->to = 0;
+            $pk->type = 3;
+            $this->dataPacket($pk);
         }
     }
 

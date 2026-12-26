@@ -58,6 +58,7 @@ use pocketmine\utils\Random;
 use pocketmine\utils\TextFormat;
 
 class ParticleCommand extends VanillaCommand{
+	private const MAX_PARTICLES = 1024;
 
 	public function __construct($name){
 		parent::__construct(
@@ -79,25 +80,45 @@ class ParticleCommand extends VanillaCommand{
 			return true;
 		}
 
+		$count = 1;
+		if(isset($args[7])){
+			$value = is_numeric($args[7]) ? $args[7] + 0 : null;
+			if(!is_int($value) or $value < 0 or $value > self::MAX_PARTICLES){
+				$sender->sendMessage(TextFormat::RED . "Particle count must be between 0 and " . self::MAX_PARTICLES . ".");
+				return true;
+			}
+			$count = max(1, $value);
+		}
+
+		$coordinates = [];
+		for($i = 1; $i <= 6; ++$i){
+			if(!isset($args[$i]) or !is_numeric($args[$i]) or !is_finite($value = (float) $args[$i])){
+				$sender->sendMessage(TextFormat::RED . "Particle coordinates and spread must be finite numbers.");
+				return true;
+			}
+			$coordinates[] = $value;
+		}
+		[$x, $y, $z, $xd, $yd, $zd] = $coordinates;
+		if(abs($x) + abs($xd) > self::MAX_COORD or abs($y) + abs($yd) > self::MAX_COORD or abs($z) + abs($zd) > self::MAX_COORD){
+			$sender->sendMessage(TextFormat::RED . "Particle position or spread is outside the coordinate limit.");
+			return true;
+		}
+
 		if($sender instanceof Player){
 			$level = $sender->getLevel();
 		}else{
 			$level = $sender->getServer()->getDefaultLevel();
 		}
+		if($level === null){
+			$sender->sendMessage(TextFormat::RED . "No world available for particles.");
+			return true;
+		}
 
 		$name = strtolower($args[0]);
-
-		$pos = new Vector3((float) $args[1], (float) $args[2], (float) $args[3]);
-
-		$xd = (float) $args[4];
-		$yd = (float) $args[5];
-		$zd = (float) $args[6];
-
-		$count = isset($args[7]) ? max(1, (int) $args[7]) : 1;
-
+		$pos = new Vector3($x, $y, $z);
 		$data = isset($args[8]) ? (int) $args[8] : null;
 
-		$particle = $this->getParticle($name, $pos, $xd, $yd, $zd, $data);
+		$particle = $this->getParticle($name, $pos, $data);
 
 		if($particle === null){
 			$sender->sendMessage(new TranslationContainer(TextFormat::RED . "%commands.particle.notFound", [$name]));
@@ -125,13 +146,10 @@ class ParticleCommand extends VanillaCommand{
 	/**
 	 * @param         $name
 	 * @param Vector3 $pos
-	 * @param         $xd
-	 * @param         $yd
-	 * @param         $zd
 	 * @param         $data
-	 * @return null|DustParticle|ItemBreakParticle|TerrainParticle
+	 * @return Particle|null
 	 */
-	private function getParticle($name, Vector3 $pos, $xd, $yd, $zd, $data){
+	private function getParticle($name, Vector3 $pos, $data){
 		switch($name){
 			case "explode":
 				return new ExplodeParticle($pos);

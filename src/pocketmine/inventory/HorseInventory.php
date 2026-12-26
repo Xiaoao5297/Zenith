@@ -79,6 +79,10 @@ class HorseInventory extends CustomInventory{
 		return parent::setItem($index, $item);
 	}
 
+	protected function acceptsTransactionItem(int $index, Item $item) : bool{
+		return $this->isAllowedInSlot($index, $item) && parent::acceptsTransactionItem($index, $item);
+	}
+
 	private function isAllowedInSlot($index, Item $item) : bool{
 		if($item->getId() === Item::AIR or $item->getCount() <= 0){
 			return true;

@@ -22,33 +22,29 @@ use pocketmine\network\Network;
 use pocketmine\network\protocol\ContainerSetDataPacket;
 
 class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
+	use ContainerItemsTrait;
+
 	/** @var FurnaceInventory */
 	protected $inventory;
 
 	public function __construct(FullChunk $chunk, CompoundTag $nbt){
+		$this->initContainerItems($nbt);
+		$burnTime = is_int($nbt["BurnTime"]) ? max(0, min(32767, $nbt["BurnTime"])) : 0;
+		$cookTime = $burnTime > 0 && is_int($nbt["CookTime"]) ? max(0, min(199, $nbt["CookTime"])) : 0;
+		$maxTime = is_int($nbt["MaxTime"]) ? max($burnTime, min(32767, $nbt["MaxTime"])) : $burnTime;
+		$nbt->BurnTime = new ShortTag("BurnTime", $burnTime);
+		$nbt->CookTime = new ShortTag("CookTime", $cookTime);
+		$nbt->MaxTime = new ShortTag("MaxTime", $maxTime);
+		$nbt->BurnTicks = new ShortTag("BurnTicks", self::getBurnProgress($burnTime, $maxTime));
+
 		parent::__construct($chunk, $nbt);
 		$this->inventory = new FurnaceInventory($this);
-
-		if(!isset($this->namedtag->Items) or !($this->namedtag->Items instanceof ListTag)){
-			$this->namedtag->Items = new ListTag("Items", []);
-			$this->namedtag->Items->setTagType(NBT::TAG_Compound);
-		}
 
 		for($i = 0; $i < $this->getSize(); ++$i){
 			$this->inventory->setItem($i, $this->getItem($i));
 		}
 
-		if(!isset($this->namedtag->BurnTime) or $this->namedtag["BurnTime"] < 0){
-			$this->namedtag->BurnTime = new ShortTag("BurnTime", 0);
-		}
-		if(!isset($this->namedtag->CookTime) or $this->namedtag["CookTime"] < 0 or ($this->namedtag["BurnTime"] === 0 and $this->namedtag["CookTime"] > 0)){
-			$this->namedtag->CookTime = new ShortTag("CookTime", 0);
-		}
-		if(!isset($this->namedtag->MaxTime)){
-			$this->namedtag->MaxTime = new ShortTag("BurnTime", $this->namedtag["BurnTime"]);
-			$this->namedtag->BurnTicks = new ShortTag("BurnTicks", 0);
-		}
-		if($this->namedtag["BurnTime"] > 0){
+		if($burnTime > 0){
 			$this->scheduleUpdate();
 		}
 	}
@@ -95,68 +91,6 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 	}
 
 	/**
-	 * @param $index
-	 *
-	 * @return int
-	 */
-	protected function getSlotIndex($index){
-		foreach($this->namedtag->Items as $i => $slot){
-			if($slot["Slot"] === $index){
-				return $i;
-			}
-		}
-
-		return -1;
-	}
-
-	/**
-	 * This method should not be used by plugins, use the Inventory
-	 *
-	 * @param int $index
-	 *
-	 * @return Item
-	 */
-	public function getItem($index){
-		$i = $this->getSlotIndex($index);
-		if($i < 0){
-			return Item::get(Item::AIR, 0, 0);
-		}else{
-			return NBT::getItemHelper($this->namedtag->Items[$i]);
-		}
-	}
-
-	/**
-	 * This method should not be used by plugins, use the Inventory
-	 *
-	 * @param int  $index
-	 * @param Item $item
-	 *
-	 * @return bool
-	 */
-	public function setItem($index, Item $item){
-		$i = $this->getSlotIndex($index);
-
-		$d = NBT::putItemHelper($item, $index);
-
-		if($item->getId() === Item::AIR or $item->getCount() <= 0){
-			if($i >= 0){
-				unset($this->namedtag->Items[$i]);
-			}
-		}elseif($i < 0){
-			for($i = 0; $i <= $this->getSize(); ++$i){
-				if(!isset($this->namedtag->Items[$i])){
-					break;
-				}
-			}
-			$this->namedtag->Items[$i] = $d;
-		}else{
-			$this->namedtag->Items[$i] = $d;
-		}
-
-		return true;
-	}
-
-	/**
 	 * @return FurnaceInventory
 	 */
 	public function getInventory(){
@@ -186,6 +120,10 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 		}
 	}
 
+	private static function getBurnProgress(int $burnTime, int $maxTime) : int{
+		return $maxTime > 0 ? (int) ceil(min(1, $burnTime / $maxTime) * 200) : 0;
+	}
+
 	public function onUpdate(){
 		if($this->closed === true){
 			return false;
@@ -207,7 +145,7 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 
 		if($this->namedtag["BurnTime"] > 0){
 			$this->namedtag->BurnTime = new ShortTag("BurnTime", $this->namedtag["BurnTime"] - 1);
-			$this->namedtag->BurnTicks = new ShortTag("BurnTicks", ceil(($this->namedtag["BurnTime"] / $this->namedtag["MaxTime"] * 200)));
+			$this->namedtag->BurnTicks = new ShortTag("BurnTicks", self::getBurnProgress($this->namedtag["BurnTime"], $this->namedtag["MaxTime"]));
 
 			if($smelt instanceof FurnaceRecipe and $canSmelt){
 				$this->namedtag->CookTime = new ShortTag("CookTime", $this->namedtag["CookTime"] + 1);

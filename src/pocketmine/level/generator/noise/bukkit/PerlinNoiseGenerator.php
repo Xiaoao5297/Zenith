@@ -6,7 +6,8 @@ namespace pocketmine\level\generator\noise\bukkit;
 
 class PerlinNoiseGenerator extends BasePerlinNoiseGenerator{
 
-	private static ?PerlinNoiseGenerator $instance;
+	/** @var PerlinNoiseGenerator|null */
+	private static $instance = null;
 
 	/**
 	 * Gets the singleton unseeded instance of this generator
@@ -14,7 +15,10 @@ class PerlinNoiseGenerator extends BasePerlinNoiseGenerator{
 	 * @return PerlinNoiseGenerator
 	 */
 	public static function getInstance() : PerlinNoiseGenerator{
-		return self::$instance ??= new PerlinNoiseGenerator();
+		if(self::$instance === null){
+			self::$instance = new PerlinNoiseGenerator();
+		}
+		return self::$instance;
 	}
 
 	public static function getNoise3d(float $x, float $y = 0.0, float $z = 0.0) : float{

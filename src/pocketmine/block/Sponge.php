@@ -27,8 +27,11 @@ class Sponge extends Solid{
 
     /* -------- 放置时吸一次 -------- */
     public function place(Item $item, Block $block, Block $target, $face, $fx, $fy, $fz, Player $player = null){
-        parent::place($item, $block, $target, $face, $fx, $fy, $fz, $player);
+        if(!parent::place($item, $block, $target, $face, $fx, $fy, $fz, $player)){
+            return false;
+        }
         $this->absorbWater();
+        return true;
     }
 
     /* -------- 邻居更新时再吸 -------- */
@@ -52,8 +55,8 @@ class Sponge extends Solid{
                 for($dz = -$radius; $dz <= $radius; $dz++){
                     $block = $level->getBlock($center->add($dx, $dy, $dz));
                     // 只要是水（静止或流动）都干掉
-                    if($block->getId() === Block::WATER){
-                        $level->setBlock($block, new Air(), true, false);
+                    $id = $block->getId();
+                    if(($id === Block::WATER or $id === Block::STILL_WATER) and $level->setBlock($block, new Air(), true, false)){
                         $absorbed++;
                     }
                 }

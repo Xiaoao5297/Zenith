@@ -3,6 +3,7 @@
 namespace pocketmine\level\generator;
 
 
+use pocketmine\event\level\GeneratorTimingEvent;
 use pocketmine\level\format\FullChunk;
 
 use pocketmine\level\Level;
@@ -25,6 +26,11 @@ class GenerationTask extends AsyncTask{
 	/** @var string|null */
 	public $errorMessage = null;
 
+	/** @var string 世界名，用于主线程事件 */
+	public $levelName = "";
+	/** @var bool 是否在 worker 中采集阶段数据 */
+	public $timingEnabled = false;
+
 	public function __construct(Level $level, FullChunk $chunk){
 		$this->state = true;
 		$this->levelId = $level->getId();
@@ -32,6 +38,8 @@ class GenerationTask extends AsyncTask{
 		$this->chunkClass = get_class($chunk);
 		$this->chunkX = $chunk->getX();
 		$this->chunkZ = $chunk->getZ();
+		$this->levelName = $level->getName();
+		$this->timingEnabled = (bool) $level->getServer()->getProperty("debug.generator-timing", false);
 	}
 
 	public function onRun(){
@@ -53,6 +61,11 @@ class GenerationTask extends AsyncTask{
 			return;
 		}
 
+		if($this->timingEnabled && method_exists($generator, "takeTimingRecords")){
+			// 丢弃上一个任务可能遗留的记录，保证本次结果只包含本任务阶段。
+			$generator->takeTimingRecords();
+		}
+
 		/** @var FullChunk $chunk */
 		$chunk = $this->chunkClass;
 		$chunk = $chunk::fromFastBinary($this->chunk);
@@ -70,6 +83,13 @@ class GenerationTask extends AsyncTask{
 		$this->chunk = $chunk->toFastBinary();
 
 		$manager->setChunk($chunk->getX(), $chunk->getZ(), null);
+
+		if($this->timingEnabled && method_exists($generator, "takeTimingRecords")){
+			$records = $generator->takeTimingRecords();
+			if(count($records) > 0){
+				$this->setResult($records);
+			}
+		}
 	}
 
 	public function onCompletion(Server $server){
@@ -91,6 +111,18 @@ class GenerationTask extends AsyncTask{
 				return;
 			}
 			$level->generateChunkCallback($chunk->getX(), $chunk->getZ(), $chunk);
+			$this->dispatchTimingEvent($server);
 		}
+	}
+
+	private function dispatchTimingEvent(Server $server){
+		if(!$this->timingEnabled || !$this->hasResult()){
+			return;
+		}
+		$stages = $this->getResult();
+		if(!is_array($stages) || count($stages) === 0){
+			return;
+		}
+		$server->getPluginManager()->callEvent(new GeneratorTimingEvent("generation", $this->levelName, $this->chunkX, $this->chunkZ, $stages));
 	}
 }

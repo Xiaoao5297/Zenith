@@ -312,9 +312,9 @@ class Chunk extends BaseFullChunk{
 
 			if(count($entities) > 0){
 				$nbt->setData($entities);
-				$provider->getDatabase()->put($chunkIndex . LevelDB::ENTRY_ENTITIES, $nbt->write());
+				$provider->putChecked($chunkIndex . LevelDB::ENTRY_ENTITIES, $nbt->write());
 			}else{
-				$provider->getDatabase()->delete($chunkIndex . LevelDB::ENTRY_ENTITIES);
+				$provider->deleteChecked($chunkIndex . LevelDB::ENTRY_ENTITIES);
 			}
 
 
@@ -329,9 +329,9 @@ class Chunk extends BaseFullChunk{
 
 			if(count($tiles) > 0){
 				$nbt->setData($tiles);
-				$provider->getDatabase()->put($chunkIndex . LevelDB::ENTRY_TILES, $nbt->write());
+				$provider->putChecked($chunkIndex . LevelDB::ENTRY_TILES, $nbt->write());
 			}else{
-				$provider->getDatabase()->delete($chunkIndex . LevelDB::ENTRY_TILES);
+				$provider->deleteChecked($chunkIndex . LevelDB::ENTRY_TILES);
 			}
 
 			if(count($this->getBlockExtraDataArray()) > 0){
@@ -341,9 +341,9 @@ class Chunk extends BaseFullChunk{
 					$extraData->putInt($key);
 					$extraData->putShort($value);
 				}
-				$provider->getDatabase()->put($chunkIndex . LevelDB::ENTRY_EXTRA_DATA, $extraData->getBuffer());
+				$provider->putChecked($chunkIndex . LevelDB::ENTRY_EXTRA_DATA, $extraData->getBuffer());
 			}else{
-				$provider->getDatabase()->delete($chunkIndex . LevelDB::ENTRY_EXTRA_DATA);
+				$provider->deleteChecked($chunkIndex . LevelDB::ENTRY_EXTRA_DATA);
 			}
 
 		}

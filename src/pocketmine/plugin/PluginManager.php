@@ -677,14 +677,30 @@ class PluginManager{
 
 			$this->server->getScheduler()->cancelTasks($plugin);
 			HandlerList::unregisterAll($plugin);
+			$this->removePluginMetadata($plugin);
 			foreach($plugin->getDescription()->getPermissions() as $perm){
 				$this->removePermission($perm);
 			}
 		}
 	}
 
+	private function removePluginMetadata(Plugin $plugin){
+		$this->server->getPlayerMetadata()->removeAll($plugin);
+		$this->server->getEntityMetadata()->removeAll($plugin);
+		$this->server->getLevelMetadata()->removeAll($plugin);
+		foreach($this->server->getLevels() as $level){
+			$level->getBlockMetadata()->removeAll($plugin);
+		}
+	}
+
 	public function clearPlugins(){
-		$this->disablePlugins();
+		foreach($this->getPlugins() as $plugin){
+			if($plugin->isEnabled()){
+				$this->disablePlugin($plugin);
+			}else{
+				$this->removePluginMetadata($plugin);
+			}
+		}
 		$this->plugins = [];
 		$this->fileAssociations = [];
 		$this->permissions = [];
@@ -787,7 +803,7 @@ class PluginManager{
 		if($class->isAbstract()){
 			throw new PluginException($event . " is an abstract Event");
 		}
-		if($class->getProperty("handlerList")->getDeclaringClass()->getName() !== $event){
+		if(!$class->hasProperty("handlerList") or !$class->getProperty("handlerList")->isStatic() or !$class->getProperty("handlerList")->isPublic()){
 			throw new PluginException($event . " does not have a handler list");
 		}
 
@@ -795,9 +811,9 @@ class PluginManager{
 			throw new PluginException("Plugin attempted to register " . $event . " while not enabled");
 		}
 
-		$timings = new TimingsHandler("Plugin: " . $plugin->getDescription()->getFullName() . " Event: " . get_class($listener) . "::" . ($executor instanceof MethodEventExecutor ? $executor->getMethod() : "???") . "(" . (new \ReflectionClass($event))->getShortName() . ")", self::$pluginParentTimer);
+		$timings = new TimingsHandler("Plugin: " . $plugin->getDescription()->getFullName() . " Event: " . get_class($listener) . "::" . ($executor instanceof MethodEventExecutor ? $executor->getMethod() : "???") . "(" . $class->getShortName() . ")", self::$pluginParentTimer);
 
-		$this->getEventListeners($event)->register(new RegisteredListener($listener, $executor, $priority, $plugin, $ignoreCancelled, $timings));
+		$this->getEventListeners($event)->register(new RegisteredListener($listener, $executor, $priority, $plugin, $ignoreCancelled, $timings, $class->getName()));
 	}
 
 	/**

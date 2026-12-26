@@ -336,7 +336,7 @@ class Chunk extends BaseFullChunk{
 		$nbt = new NBT(NBT::BIG_ENDIAN);
 
 		try{
-			$nbt->readCompressed($data, ZLIB_ENCODING_DEFLATE);
+			$nbt->readCompressed($data, ZLIB_ENCODING_DEFLATE, NBT::MAX_CHUNK_NBT_BYTES);
 			$chunk = $nbt->getData();
 
 			if(!isset($chunk->Level) or !($chunk->Level instanceof CompoundTag)){
@@ -453,7 +453,7 @@ class Chunk extends BaseFullChunk{
 		$nbt->setName("Level");
 		$writer->setData(new CompoundTag("", ["Level" => $nbt]));
 
-		return $writer->writeCompressed(ZLIB_ENCODING_DEFLATE, RegionLoader::$COMPRESSION_LEVEL);
+		return $writer->writeCompressed(ZLIB_ENCODING_DEFLATE, RegionLoader::$COMPRESSION_LEVEL, NBT::MAX_CHUNK_NBT_BYTES);
 	}
 
 	/**

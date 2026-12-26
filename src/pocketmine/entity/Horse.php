@@ -245,16 +245,19 @@ class Horse extends Animal implements InventoryHolder, Rideable{
 		}
 
 		$player->setLinked(0, $this);
-		$player->setDataFlag(self::DATA_FLAGS, self::DATA_FLAG_RIDING, false);
-
-		$this->riderInputX = 0.0;
-		$this->riderInputY = 0.0;
-		$this->riderJumping = false;
-		$this->riderSneaking = false;
-		$this->jumpPower = 0.0;
-		$this->horseJumping = false;
-		$this->setBehaviorsEnabled(true);
 		return true;
+	}
+
+	protected function onVehicleUnlinked(Entity $entity){
+		if($entity instanceof Player){
+			$this->riderInputX = 0.0;
+			$this->riderInputY = 0.0;
+			$this->riderJumping = false;
+			$this->riderSneaking = false;
+			$this->jumpPower = 0.0;
+			$this->horseJumping = false;
+			$this->setBehaviorsEnabled(true);
+		}
 	}
 
 	public function handleRiderInput(Player $player, float $motX, float $motY, bool $jumping = false, bool $sneaking = false){

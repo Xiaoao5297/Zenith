@@ -37,17 +37,15 @@ class GenLayerVoronoiZoom extends GenLayer{
 
 		$i = $x >> 2;
 		$j = $z >> 2;
-		$k = ($width >> 2) + 2;
-		$m = ($depth >> 2) + 2;
+		// Cover the leading offset and the entire request, plus the far corner.
+		$k = ((($x & 3) + $width + 3) >> 2) + 1;
+		$m = ((($z & 3) + $depth + 3) >> 2) + 1;
 
 		$parentInts = $this->parent->getInts($i, $j, $k, $m);
 
 		$out = array_fill(0, $width * $depth, 0);
 
 		for($k1 = 0; $k1 < $m - 1; $k1++){
-			$l1 = 0;
-			$i2 = $parentInts[$l1 + ($k1 + 0) * $k];
-
 			for($l1 = 0; $l1 < $k - 1; $l1++){
 				$this->initChunkSeed(($l1 + $i) << 2, ($k1 + $j) << 2);
 				$d1 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6;
@@ -67,9 +65,6 @@ class GenLayerVoronoiZoom extends GenLayer{
 
 				$k2 = $parentInts[$l1 + 1 + ($k1 + 0) * $k] & 255;
 				$l2 = $parentInts[$l1 + 1 + ($k1 + 1) * $k] & 255;
-
-				$j2 = $parentInts[$l1 + ($k1 + 1) * $k] & 255;
-
 				$j2 = $parentInts[$l1 + ($k1 + 1) * $k] & 255;
 				$i2 = $parentInts[$l1 + ($k1 + 0) * $k] & 255;
 

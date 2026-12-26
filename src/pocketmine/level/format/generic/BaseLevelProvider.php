@@ -31,6 +31,7 @@ use pocketmine\nbt\tag\IntTag;
 use pocketmine\nbt\tag\LongTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\utils\LevelException;
+use pocketmine\utils\Utils;
 
 abstract class BaseLevelProvider implements LevelProvider{
 	/** @var Level */
@@ -47,9 +48,9 @@ abstract class BaseLevelProvider implements LevelProvider{
 			mkdir($this->path, 0777, true);
 		}
 		$nbt = new NBT(NBT::BIG_ENDIAN);
-		$nbt->readCompressed(file_get_contents($this->getPath() . "level.dat"));
+		$nbt->readCompressedFile($this->getPath() . "level.dat", NBT::MAX_LEVEL_NBT_BYTES);
 		$levelData = $nbt->getData();
-		if($levelData->Data instanceof CompoundTag){
+		if($levelData instanceof CompoundTag and isset($levelData->Data) and $levelData->Data instanceof CompoundTag){
 			$this->levelData = $levelData->Data;
 		}else{
 			throw new LevelException("Invalid level.dat");
@@ -122,8 +123,24 @@ abstract class BaseLevelProvider implements LevelProvider{
 		$nbt->setData(new CompoundTag("", [
 			"Data" => $this->levelData
 		]));
-		$buffer = $nbt->writeCompressed();
-		\pocketmine\utils\Utils::atomicWriteFile($this->getPath() . "level.dat", $buffer);
+		$buffer = $nbt->writeCompressed(ZLIB_ENCODING_GZIP, 7, NBT::MAX_LEVEL_NBT_BYTES);
+		$path = $this->getPath() . "level.dat";
+		if(!Utils::atomicWriteFile($path, $buffer, $error)){
+			throw new LevelException("Could not save $path: $error");
+		}
+	}
+
+	/** Do not generate into a directory containing a previous or partial world. */
+	protected static function prepareGenerationPath(string $path) : string{
+		$path = rtrim($path, "/\\") . DIRECTORY_SEPARATOR;
+		if(!is_dir($path) and !@mkdir($path, 0777, true) and !is_dir($path)){
+			throw new LevelException("Could not create world directory $path");
+		}
+		$entries = @scandir($path);
+		if($entries === false or array_diff($entries, [".", ".."]) !== []){
+			throw new LevelException("Refusing to generate into nonempty or unreadable world directory $path");
+		}
+		return $path;
 	}
 
 

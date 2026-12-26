@@ -20,7 +20,6 @@
 */
 
 namespace pocketmine\utils;
-use pocketmine\scheduler\FileWriteTask;
 use pocketmine\Server;
 
 
@@ -94,7 +93,6 @@ class Config{
 		$this->config = [];
 		$this->nestedCache = [];
 		$this->correct = false;
-		$this->load($this->file);
 		$this->load($this->file, $this->type);
 	}
 
@@ -118,27 +116,36 @@ class Config{
 		$this->correct = true;
 		$this->skipAutoSaveOnLoad = false;
 		$this->forceAutoSaveOnLoad = false;
+		$this->loadError = null;
 		$this->type = (int) $type;
 		$this->file = $file;
+		$server = class_exists(Server::class, false) ? Server::getInstanceOrNull() : null;
+		if($server !== null and $server->getScheduler() !== null){
+			$server->getScheduler()->waitForFileWrites($file);
+		}
 		if(!is_array($default)){
 			$default = [];
 		}
-		if(!file_exists($file)){
-			$this->config = $default;
-			$this->save();
-		}else{
-			if($this->type === Config::DETECT){
-				$extension = explode(".", basename($this->file));
-				$extension = strtolower(trim(array_pop($extension)));
-				if(isset(Config::$formats[$extension])){
-					$this->type = Config::$formats[$extension];
-				}else{
-					$this->correct = false;
-				}
+		if($this->type === Config::DETECT){
+			$extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+			if(isset(Config::$formats[$extension])){
+				$this->type = Config::$formats[$extension];
+			}else{
+				$this->correct = false;
+				return false;
 			}
+		}
+		if(!file_exists($file) and !is_link($file)){
+			$this->config = $default;
+			return $this->save();
+		}else{
 			if($this->correct === true){
-				$content = file_get_contents($this->file);
-				$this->loadError = null;
+				$content = @file_get_contents($this->file);
+				if(!is_string($content)){
+					$this->loadError = "Cannot read config " . $this->file;
+					$this->config = $default;
+					return false;
+				}
 				switch($this->type){
 					case Config::PROPERTIES:
 					case Config::CNF:
@@ -154,6 +161,9 @@ class Config{
 						break;
 					case Config::JSON:
 						$this->config = json_decode($content, true);
+						if(!is_array($this->config)){
+							$this->loadError = "Invalid JSON config " . $this->file . ": expected an object or array (" . json_last_error_msg() . ")";
+						}
 						break;
 					case Config::YAML:
 						$content = self::fixYAMLIndexes($content);
@@ -177,7 +187,10 @@ class Config{
 						}
 						break;
 					case Config::SERIALIZED:
-						$this->config = unserialize($content, ["allowed_classes" => false]);
+						$this->config = @unserialize($content, ["allowed_classes" => false]);
+						if(!is_array($this->config)){
+							$this->loadError = "Invalid serialized config " . $this->file;
+						}
 						break;
 					case Config::ENUM:
 						$this->parseList($content);
@@ -194,7 +207,7 @@ class Config{
 				// 解析失败时 config 已经回退成默认值，此时写回会把用户写错的文件覆盖掉，
 				// 所以只在没有 loadError 时自动保存。
 				if(($changed > 0 or $this->forceAutoSaveOnLoad) and !$this->skipAutoSaveOnLoad and $this->loadError === null){
-					$this->save();
+					return $this->save();
 				}
 			}else{
 				return false;
@@ -214,8 +227,7 @@ class Config{
 	/**
 	 * 最近一次 load() 的可读解析错误；没有错误时返回 null。
 	 *
-	 * 目前只有 YAML 会填充它（yaml_parse 失败时原来的 PHP Warning 被吞掉，
-	 * 改成由调用方打印带文件名/行号的提示，避免用户只看到一行英文警告）。
+	 * YAML 解析错误包含可用的文件名与行号。
 	 *
 	 * @return string|null
 	 */
@@ -254,11 +266,15 @@ class Config{
 	/**
 	 * @param bool $async
 	 *
-	 * @return boolean
+	 * @return boolean Whether the save succeeded or was accepted for asynchronous writing
 	 */
 	public function save($async = false){
 		if($this->correct === true){
+			$server = class_exists(Server::class, false) ? Server::getInstanceOrNull() : null;
 			try{
+				if($this->loadError !== null){
+					throw new \RuntimeException("Refusing to overwrite unreadable config: " . $this->loadError);
+				}
 				$content = null;
 				switch($this->type){
 					case Config::PROPERTIES:
@@ -279,22 +295,33 @@ class Config{
 						break;
 				}
 
+				$scheduler = $server !== null ? $server->getScheduler() : null;
+				if($scheduler !== null and ($this->type === Config::PROPERTIES or $this->type === Config::CNF)){
+					$scheduler->waitForFileWrites($this->file);
+				}
 				if(($this->type === Config::PROPERTIES or $this->type === Config::CNF) and $this->isPropertiesContentUnchanged($content)){
 					//内容没有变化时不重写文件，避免只刷新注释头里的时间戳
+					if($scheduler !== null){
+						$scheduler->recordFileWriteResult($this->file, null);
+					}
 					return true;
 				}
 
-				if($async){
-					Server::getInstance()->getScheduler()->scheduleAsyncTask(new FileWriteTask($this->file, $content));
+				if($server !== null){
+					$server->writePersistentFile($this->file, $content, $async);
 				}else{
-					Utils::atomicWriteFile($this->file, $content);
+					if(!Utils::atomicWriteFile($this->file, $content, $error)){
+						throw new \RuntimeException($error);
+					}
 				}
 			}catch(\Throwable $e){
-				$logger = Server::getInstance()->getLogger();
-				$logger->critical("Could not save Config " . $this->file . ": " . $e->getMessage());
-				if(\pocketmine\DEBUG > 1 and $logger instanceof MainLogger){
-					$logger->logException($e);
+				$message = "Could not save Config " . $this->file . ": " . $e->getMessage();
+				if($server !== null){
+					$server->getLogger()->critical($message);
+				}else{
+					error_log($message);
 				}
+				return false;
 			}
 
 			return true;

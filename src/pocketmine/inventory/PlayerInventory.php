@@ -106,8 +106,17 @@ class PlayerInventory extends BaseInventory{
 				}
 
 				// 反作弊：手持物品检测
-				if(($ac = Server::getInstance()->getAntiCheat()) !== null){
-					$ac->onItemHeld($this->getHolder(), $item);
+				$holder = $this->getHolder();
+				if(($ac = Server::getInstance()->getAntiCheat()) !== null and !$ac->onItemHeld($holder, $item)){
+					if($holder->isOnline() and $this->getItem($slot)->deepEquals($item, true, true, true)
+						and $this->clear($slot) and $this->getItem($slot)->getId() === Item::AIR){
+						$holder->sendMessage($ac->getMessage("item-removed", ["item" => $item->getName()]));
+					}
+					if($holder->isOnline()){
+						$this->sendContents($holder);
+						$this->sendHeldItem($holder);
+					}
+					return;
 				}
 			}
 
@@ -221,29 +230,22 @@ class PlayerInventory extends BaseInventory{
 			return false;
 		}
 
-		if($index >= $this->getSize()){ //Armor change
-			Server::getInstance()->getPluginManager()->callEvent($ev = new EntityArmorChangeEvent($this->getHolder(), $this->getItem($index), $item, $index));
-			if($ev->isCancelled() and $this->getHolder() instanceof Human){
+		$ev = $this->createSlotChangeEvent($index, $item);
+		Server::getInstance()->getPluginManager()->callEvent($ev);
+		if($ev->isCancelled() and (!($ev instanceof EntityArmorChangeEvent) or $this->getHolder() instanceof Human)){
+			if($ev instanceof EntityArmorChangeEvent){
 				$this->sendArmorSlot($index, $this->getViewers());
-				return false;
-			}
-			$item = $ev->getNewItem();
-		}else{
-			Server::getInstance()->getPluginManager()->callEvent($ev = new EntityInventoryChangeEvent($this->getHolder(), $this->getItem($index), $item, $index));
-			if($ev->isCancelled()){
+			}else{
 				$this->sendSlot($index, $this->getViewers());
-				return false;
 			}
-			$item = $ev->getNewItem();
+			return false;
 		}
+		$item = $ev->getNewItem();
 
-		// 反作弊（SEC-009）：本类完全重写 setItem，不经过 BaseInventory，
-		// 需要与 BaseInventory 相同的触发条件（holder 是玩家或有 viewer）。
-		// 放在事件检查之后：被插件取消的写入不 flag，避免 punish 模式误移除合法物品。
-		if(($ac = Server::getInstance()->getAntiCheat()) !== null){
-			$ac->onItemSet($this, $index, $item);
+		if(!$this->canWriteItem($index, $item)){
+			$this->resendRejectedSlot($index);
+			return false;
 		}
-
 
 		$old = $this->getItem($index);
 		$this->slots[$index] = clone $item;
@@ -252,34 +254,34 @@ class PlayerInventory extends BaseInventory{
 		return true;
 	}
 
+	protected function createSlotChangeEvent(int $index, Item $item, Item $old = null){
+		$old = $old ?? $this->getItem($index);
+		if($index >= $this->getSize() and $index < $this->size){
+			return new EntityArmorChangeEvent($this->getHolder(), $old, $item, $index);
+		}
+		return new EntityInventoryChangeEvent($this->getHolder(), $old, $item, $index);
+	}
+
 	public function clear($index){
 		if(isset($this->slots[$index])){
 			$item = Item::get(Item::AIR, null, 0);
-			$old = $this->slots[$index];
-			if($index >= $this->getSize() and $index < $this->size){ //Armor change
-				Server::getInstance()->getPluginManager()->callEvent($ev = new EntityArmorChangeEvent($this->getHolder(), $old, $item, $index));
-				if($ev->isCancelled()){
-					if($index >= $this->size){
-						$this->sendArmorSlot($index, $this->getViewers());
-					}else{
-						$this->sendSlot($index, $this->getViewers());
-					}
-					return false;
+			$old = $this->getItem($index);
+			$ev = $this->createSlotChangeEvent($index, $item, $old);
+			Server::getInstance()->getPluginManager()->callEvent($ev);
+			if($ev->isCancelled()){
+				if($index >= $this->size){
+					$this->sendArmorSlot($index, $this->getViewers());
+				}else{
+					$this->sendSlot($index, $this->getViewers());
 				}
-				$item = $ev->getNewItem();
-			}else{
-				Server::getInstance()->getPluginManager()->callEvent($ev = new EntityInventoryChangeEvent($this->getHolder(), $old, $item, $index));
-				if($ev->isCancelled()){
-					if($index >= $this->size){
-						$this->sendArmorSlot($index, $this->getViewers());
-					}else{
-						$this->sendSlot($index, $this->getViewers());
-					}
-					return false;
-				}
-				$item = $ev->getNewItem();
+				return false;
 			}
-			if($item->getId() !== Item::AIR){
+			$item = $ev->getNewItem();
+			if(!$this->canWriteItem($index, $item)){
+				$this->resendRejectedSlot($index);
+				return false;
+			}
+			if($item->getId() !== Item::AIR and $item->getCount() > 0){
 				$this->slots[$index] = clone $item;
 			}else{
 				unset($this->slots[$index]);
@@ -289,6 +291,22 @@ class PlayerInventory extends BaseInventory{
 		}
 
 		return true;
+	}
+
+	private function resendRejectedSlot(int $index) : void{
+		$targets = $this->getViewers();
+		$holder = $this->getHolder();
+		if($holder instanceof Player and $holder->isOnline()){
+			$targets[spl_object_hash($holder)] = $holder;
+		}
+		if(count($targets) === 0){
+			return;
+		}
+		if($index >= $this->getSize()){
+			$this->sendArmorSlot($index, $targets);
+		}else{
+			$this->sendSlot($index, $targets);
+		}
 	}
 
 	/**
@@ -443,8 +461,8 @@ class PlayerInventory extends BaseInventory{
 		$pk = new ContainerSetSlotPacket();
 		$pk->hotbar = [];
 		for($i = 0; $i < $this->getHotbarSize(); ++$i){
-			$index = $this->getHotbarSlotIndex($i);
-			$pk->hotbar[] = $index <= -1 ? -1 : $index + 9;
+			$slot = $this->getHotbarSlotIndex($i);
+			$pk->hotbar[] = $slot <= -1 ? -1 : $slot + 9;
 		}
 		$pk->slot = $index;
 		$pk->item = clone $this->getItem($index);

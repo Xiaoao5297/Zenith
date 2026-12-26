@@ -31,7 +31,8 @@ class SimplexOctaveGenerator extends PerlinOctaveGenerator{
 	 * @param int $size_z
 	 * @return SimplexOctaveGenerator
 	 */
-	public static function fromRandomAndOctaves(Random $random, int $octaves, int $size_x, int $size_y, int $size_z) : self{
+	public static function fromRandomAndOctaves(Random $random, int $octaves, int $size_x, int $size_y, int $size_z) : PerlinOctaveGenerator{
+		// PHP 7.3 requires the same return type as the parent factory.
 		return new SimplexOctaveGenerator(self::createOctaves($random, $octaves), $size_x, $size_y, $size_z);
 	}
 

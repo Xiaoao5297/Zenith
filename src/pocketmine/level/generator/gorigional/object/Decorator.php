@@ -153,14 +153,31 @@ class Decorator{
 		self::$timingCallback = $callback;
 	}
 
+	public static function hasTimingCallback(){
+		return self::$timingCallback !== null;
+	}
+
+	/**
+	 * 取一次计时起点；未安装回调时不读取时钟和内存。
+	 *
+	 * @return array [float|null, int|null]
+	 */
+	private static function timingMark(){
+		if(self::$timingCallback === null){
+			return [null, null];
+		}
+
+		return [microtime(true), memory_get_usage(false)];
+	}
+
 	private static function timing($stage, $startTime, $startMemory, BlockPos $pos){
-		if(self::$timingCallback !== null){
+		if(self::$timingCallback !== null && $startTime !== null){
 			call_user_func(self::$timingCallback, $stage, $startTime, $startMemory, $pos->x >> 4, $pos->z >> 4);
 		}
 	}
 
 	public function decorate(ObjectChunkManager $w, JavaRandom $r, Biome $b, BlockPos $pos){
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = self::timingMark();
 		// Java BiomeDecorator.func_76797_b：矿石生成顺序与范围。
 		$this->genStandardOre1($w, $r, 20, $this->dirtGen, 0, 256, $pos);
 		$this->genStandardOre1($w, $r, 10, $this->gravelOreGen, 0, 256, $pos);
@@ -173,7 +190,7 @@ class Decorator{
 		self::timing("decorate-ores", $stageStart, $stageMemory, $pos);
 
 		// Java BiomeDecorator 的非矿石特征统一使用 +8 偏移。
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = self::timingMark();
 		for($i = 0; $i < $this->sandPatchesPerChunk; $i++){
 			$x = $pos->x + $r->nextBoundedInt(16) + 8;
 			$z = $pos->z + $r->nextBoundedInt(16) + 8;
@@ -196,7 +213,7 @@ class Decorator{
 		}
 		self::timing("decorate-patches", $stageStart, $stageMemory, $pos);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = self::timingMark();
 		$trees = $this->treesPerChunk;
 		if($r->nextBoundedInt(10) === 0){
 			$trees++;
@@ -221,7 +238,7 @@ class Decorator{
 		}
 		self::timing("decorate-trees", $stageStart, $stageMemory, $pos);
 
-		$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+		list($stageStart, $stageMemory) = self::timingMark();
 		for($i = 0; $i < $this->flowersPerChunk; $i++){
 			$x = $pos->x + $r->nextBoundedInt(16) + 8;
 			$z = $pos->z + $r->nextBoundedInt(16) + 8;
@@ -318,7 +335,7 @@ class Decorator{
 		self::timing("decorate-plants", $stageStart, $stageMemory, $pos);
 
 		if($this->generateFalls){
-			$stageStart = microtime(true); $stageMemory = memory_get_usage(false);
+			list($stageStart, $stageMemory) = self::timingMark();
 			for($i = 0; $i < 50; $i++){
 				$x = $pos->x + $r->nextBoundedInt(16) + 8;
 				$y = $r->nextBoundedInt($r->nextBoundedInt(248) + 8);

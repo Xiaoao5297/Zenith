@@ -11,6 +11,7 @@ use pocketmine\network\protocol\ContainerSetContentPacket;
 use pocketmine\network\protocol\ContainerSetSlotPacket;
 use pocketmine\Player;
 use pocketmine\Server;
+use pocketmine\tile\Tile;
 
 abstract class BaseInventory implements Inventory{
 
@@ -110,9 +111,7 @@ abstract class BaseInventory implements Inventory{
 					$this->clear($i);
 				}
 			}else{
-				if (!$this->setItem($i, $items[$i])){
-					$this->clear($i);
-				}
+				$this->setItem($i, $items[$i]);
 			}
 		}
 	}
@@ -136,9 +135,8 @@ abstract class BaseInventory implements Inventory{
 			return false;
 		}
 
-		$holder = $this->getHolder();
-		if($holder instanceof Entity){
-			Server::getInstance()->getPluginManager()->callEvent($ev = new EntityInventoryChangeEvent($holder, $this->getItem($index), $item, $index));
+		if(($ev = $this->createSlotChangeEvent($index, $item)) !== null){
+			Server::getInstance()->getPluginManager()->callEvent($ev);
 			if($ev->isCancelled()){
 				$this->sendSlot($index, $this->getViewers());
 				return false;
@@ -146,12 +144,10 @@ abstract class BaseInventory implements Inventory{
 			$item = $ev->getNewItem();
 		}
 
-		// 反作弊（SEC-009）：所有 setItem 路径（事务、创造拿取、插件等）经由此处，
-		// 只要库存与客户端关联（holder 是玩家或有 viewer），就触发 ItemCheck 检测层。
-		// 纯服务端 tile 库存（无 viewer 的箱子/熔炉等）不在此检查，避免对自动化流程误报。
-		// 放在事件检查之后：被插件取消的写入不 flag，避免 punish 模式误移除合法物品。
-		if(($holder instanceof Player or count($this->viewers) > 0) and ($ac = Server::getInstance()->getAntiCheat()) !== null){
-			$ac->onItemSet($this, $index, $item);
+		// 在事件之后检查插件选定的最终物品，取消的写入不检查。
+		if(!$this->canWriteItem($index, $item)){
+			$this->sendSlot($index, $this->getViewers());
+			return false;
 		}
 
 		$old = $this->getItem($index);
@@ -159,6 +155,162 @@ abstract class BaseInventory implements Inventory{
 		$this->onSlotChange($index, $old);
 
 		return true;
+	}
+
+	protected function createSlotChangeEvent(int $index, Item $item, Item $old = null){
+		$holder = $this->getHolder();
+		return $holder instanceof Entity ? new EntityInventoryChangeEvent($holder, $old ?? $this->getItem($index), $item, $index) : null;
+	}
+
+	/** @internal Only inventories using the core slot storage and compatible write paths can be staged. */
+	final public function supportsTransactionSlots() : bool{
+		if((new \ReflectionMethod($this, "getItem"))->getDeclaringClass()->getName() !== self::class){
+			return false;
+		}
+		$writer = $this instanceof PlayerInventory ? PlayerInventory::class : BaseInventory::class;
+		$setter = $this instanceof HorseInventory ? HorseInventory::class : $writer;
+		$adapter = $this instanceof CoreAtomicSlotInventory
+			? (new \ReflectionMethod($this, "canPrepareAtomicSlot"))->getDeclaringClass()->getName() : null;
+		foreach(["setItem" => $setter, "clear" => $writer] as $method => $core){
+			$declaring = (new \ReflectionMethod($this, $method))->getDeclaringClass()->getName();
+			// A parent's consent does not cover a new setter introduced by a subclass.
+			if($declaring !== $core && ($adapter === null || !is_a($adapter, $declaring, true))){
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @internal Capture the slot before dispatching any slot event in the batch. */
+	final public function snapshotTransactionSlot(int $index, Item $source, Item $target) : ?array{
+		if(!$this->supportsTransactionSlots() or $index < 0 or $index >= $this->size){
+			return null;
+		}
+		$stored = $this->slots[$index] ?? null;
+		$old = self::copyTransactionItem($this->getItem($index));
+		if(!$old->deepEquals($source, true, true, true) or !$this->acceptsAtomicSlot($index, $target)){
+			return null;
+		}
+
+		$holder = $this->getHolder();
+		return ["inventory" => $this, "index" => $index, "size" => $this->size, "old" => $old, "stored" => $stored, "holder" => $holder,
+			"online" => $holder instanceof Player && $holder->isOnline()];
+	}
+
+	/** @internal Dispatch a single slot event and stage its result without modifying storage. */
+	final public function prepareTransactionSlot(array $change, Item $target) : ?array{
+		["index" => $index, "old" => $old, "stored" => $stored] = $change;
+		if(!self::matchesTransactionSlot($change)){
+			return null;
+		}
+		$clearing = $target->getId() === Item::AIR || $target->getCount() <= 0;
+		$notify = !$clearing || $stored !== null;
+		$item = null;
+		if($notify){
+			$item = $clearing ? Item::get(Item::AIR, null, 0) : self::copyTransactionItem($target);
+			if(($event = $this->createSlotChangeEvent($index, $item, self::copyTransactionItem($old))) !== null){
+				Server::getInstance()->getPluginManager()->callEvent($event);
+				if($event->isCancelled()){
+					return null;
+				}
+				$item = self::copyTransactionItem($event->getNewItem());
+			}
+			if($item->getId() === Item::AIR || $item->getCount() <= 0){
+				$item = null;
+			}
+		}
+		$change["item"] = $item;
+		$change["notify"] = $notify;
+		return $change;
+	}
+
+	private static function copyTransactionItem(Item $item) : Item{
+		$copy = clone $item;
+		// Item 的普通 clone 共用 NBT 缓存，事件不能通过修改缓存污染快照或预备写入。
+		$copy->setCompoundTag($item->getCompoundTag());
+		return $copy;
+	}
+
+	protected function acceptsTransactionItem(int $index, Item $item) : bool{
+		if($item->getId() === Item::AIR or $item->getCount() <= 0){
+			return true;
+		}
+		if(!($this instanceof PlayerInventory) and $item->getCount() > 64 and ($this->getHolder() instanceof Player or count($this->viewers) > 0)){
+			return false;
+		}
+		return $item->getCount() <= $item->getMaxStackSize();
+	}
+
+	/** @internal Apply the same write policy to the final, plugin-selected item. */
+	final public function validateTransactionItem(int $index, ?Item $item) : bool{
+		return $this->acceptsAtomicSlot($index, $item) && ($item === null || $this->canWriteItem($index, $item));
+	}
+
+	private function acceptsAtomicSlot(int $index, ?Item $item) : bool{
+		if($item !== null && !$this->acceptsTransactionItem($index, $item)){
+			return false;
+		}
+		if(!($this instanceof CoreAtomicSlotInventory)){
+			return true;
+		}
+		$candidate = $item === null || $item->getId() === Item::AIR || $item->getCount() <= 0
+			? Item::get(Item::AIR, null, 0) : self::copyTransactionItem($item);
+		return $this->canPrepareAtomicSlot($index, $candidate);
+	}
+
+	/** @internal Notify an already committed slot; the adapter cannot veto. */
+	final public function notifyAtomicSlot(int $index, Item $before) : void{
+		$adapterBefore = $this instanceof CoreAtomicSlotInventory ? self::copyTransactionItem($before) : null;
+		$this->onSlotChange($index, $before);
+		if($adapterBefore !== null){
+			$this->onAtomicSlotCommitted($index, $adapterBefore);
+		}
+	}
+
+	private static function matchesTransactionSlot(array $change) : bool{
+		["inventory" => $inventory, "index" => $index, "size" => $size, "old" => $old, "stored" => $stored, "holder" => $holder, "online" => $online] = $change;
+		$closed = ($holder instanceof Entity || $holder instanceof Tile) && $holder->closed;
+		return !$closed && $inventory->getHolder() === $holder && (!$online || $holder->isOnline()) && $size === $inventory->size
+			&& ($inventory->slots[$index] ?? null) === $stored && ($stored === null || $stored->equals($old, true, true, true));
+	}
+
+	/** @internal Commit a validated batch returned by prepareTransactionSlot(); caller notifies after success. */
+	final public static function commitTransactionSlots(array $changes) : bool{
+		// 前面写入判定可能触发插件通知；提交前重查无写入的库存限制。
+		foreach($changes as ["inventory" => $inventory, "index" => $index, "item" => $item]){
+			if(!$inventory->acceptsAtomicSlot($index, $item)){
+				return false;
+			}
+		}
+		// 所有事件与写入判定已结束。不覆盖监听器另外写入过的槽（即便物品等值）。
+		foreach($changes as $change){
+			if(!self::matchesTransactionSlot($change)){
+				return false;
+			}
+		}
+		// 此循环只改核心属性。快照仍持有旧物品引用，不在这里调用析构或通知。
+		foreach($changes as ["inventory" => $inventory, "index" => $index, "item" => $item, "notify" => $notify]){
+			if($notify){
+				if($item === null){
+					unset($inventory->slots[$index]);
+				}else{
+					$inventory->slots[$index] = $item;
+				}
+			}
+		}
+		return true;
+	}
+
+	protected function canWriteItem(int $index, Item $item) : bool{
+		if($item->getId() === Item::AIR or $item->getCount() <= 0){
+			return true;
+		}
+		if($this->getHolder() instanceof Player and ($ac = Server::getInstance()->getAntiCheat()) !== null){
+			$allow = $ac->onItemSet($this, $index, $item);
+		}else{
+			$allow = true;
+		}
+		return $allow && $item->getCount() <= $item->getMaxStackSize();
 	}
 
 	public function contains(Item $item){
@@ -283,9 +435,13 @@ abstract class BaseInventory implements Inventory{
 				if($slot->equals($item) and $item->getCount() < $item->getMaxStackSize()){
 					$amount = min($item->getMaxStackSize() - $item->getCount(), $slot->getCount(), $this->getMaxStackSize());
 					if($amount > 0){
+						$updated = clone $item;
+						$updated->setCount($item->getCount() + $amount);
+						if(!$this->setItem($i, $updated)){
+							return $itemSlots;
+						}
+						$item = $updated;
 						$slot->setCount($slot->getCount() - $amount);
-						$item->setCount($item->getCount() + $amount);
-						$this->setItem($i, $item);
 						if($slot->getCount() <= 0){
 							unset($itemSlots[$index]);
 						}
@@ -303,10 +459,12 @@ abstract class BaseInventory implements Inventory{
 				//This loop only gets the first item, then goes to the next empty slot
 				foreach($itemSlots as $index => $slot){
 					$amount = min($slot->getMaxStackSize(), $slot->getCount(), $this->getMaxStackSize());
-					$slot->setCount($slot->getCount() - $amount);
 					$item = clone $slot;
 					$item->setCount($amount);
-					$this->setItem($slotIndex, $item);
+					if(!$this->setItem($slotIndex, $item)){
+						return $itemSlots;
+					}
+					$slot->setCount($slot->getCount() - $amount);
 					if($slot->getCount() <= 0){
 						unset($itemSlots[$index]);
 					}
@@ -340,9 +498,13 @@ abstract class BaseInventory implements Inventory{
 			foreach($itemSlots as $index => $slot){
 				if($slot->equals($item, $slot->getDamage() === null ? false : true, $slot->getCompoundTag() === null ? false : true)){
 					$amount = min($item->getCount(), $slot->getCount());
+					$updated = clone $item;
+					$updated->setCount($item->getCount() - $amount);
+					if(!$this->setItem($i, $updated)){
+						return $itemSlots;
+					}
+					$item = $updated;
 					$slot->setCount($slot->getCount() - $amount);
-					$item->setCount($item->getCount() - $amount);
-					$this->setItem($i, $item);
 					if($slot->getCount() <= 0){
 						unset($itemSlots[$index]);
 					}
@@ -360,17 +522,20 @@ abstract class BaseInventory implements Inventory{
 	public function clear($index){
 		if(isset($this->slots[$index])){
 			$item = Item::get(Item::AIR, null, 0);
-			$old = $this->slots[$index];
-			$holder = $this->getHolder();
-			if($holder instanceof Entity){
-				Server::getInstance()->getPluginManager()->callEvent($ev = new EntityInventoryChangeEvent($holder, $old, $item, $index));
+			$old = $this->getItem($index);
+			if(($ev = $this->createSlotChangeEvent($index, $item, $old)) !== null){
+				Server::getInstance()->getPluginManager()->callEvent($ev);
 				if($ev->isCancelled()){
 					$this->sendSlot($index, $this->getViewers());
 					return false;
 				}
 				$item = $ev->getNewItem();
 			}
-			if($item->getId() !== Item::AIR){
+			if(!$this->canWriteItem($index, $item)){
+				$this->sendSlot($index, $this->getViewers());
+				return false;
+			}
+			if($item->getId() !== Item::AIR and $item->getCount() > 0){
 				$this->slots[$index] = clone $item;
 			}else{
 				unset($this->slots[$index]);

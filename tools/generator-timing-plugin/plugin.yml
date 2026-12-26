@@ -1,0 +1,7 @@
+name: ZenithGeneratorTiming
+main: zenith\generatortiming\Main
+version: 1.0.0
+api: 2.0.0
+load: POSTWORLD
+author: Xiaoao
+description: Write generator stage timing samples dispatched by Zenith core to a JSONL report (development only)

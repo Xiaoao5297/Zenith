@@ -21,17 +21,17 @@
 
 namespace pocketmine\command\defaults;
 
-use pocketmine\command\Command;
+use pocketmine\block\Block;
 use pocketmine\command\CommandSender;
 use pocketmine\event\TranslationContainer;
+use pocketmine\item\Item;
 use pocketmine\Player;
 use pocketmine\utils\TextFormat;
 use pocketmine\math\Vector3;
-use pocketmine\item\ItemBlock;
-use pocketmine\item\Item;
-use pocketmine\level\Level;
 
 class FillCommand extends VanillaCommand{
+	private const MAX_BLOCKS = 4096;
+	private const MAX_CHUNKS = 64;
 
 	public function __construct($name){
 		parent::__construct(
@@ -47,56 +47,93 @@ class FillCommand extends VanillaCommand{
 			return true;
 		}
 
-		for($a = 0; $a < 6; $a++){
-			if(isset($args[$a])){
-				if(is_numeric($args[$a]) and is_integer($args[$a] + 0)){
-					$item = Item::fromString($args[6]);
-					if($item instanceof ItemBlock){
-						$xmin = min($args[0] + 0, $args[3] + 0);
-						$xmax = max($args[0] + 0, $args[3] + 0);
-						$ymin = min($args[1] + 0, $args[4] + 0);
-						$ymax = max($args[1] + 0, $args[4] + 0);
-						$zmin = min($args[2] + 0, $args[5] + 0);
-						$zmax = max($args[2] + 0, $args[5] + 0);
-						$level = ($sender instanceof Player) ? $sender->getLevel() : $sender->getServer()->getDefaultLevel();
-						$n = 0;
-						$nmax = ($xmax - $xmin + 1) * ($ymax - $ymin + 1) * ($zmax - $zmin + 1);
-						for($x = $xmin; $x <= $xmax; $x++){
-							for($y = $ymin; $y <= $ymax; $y++){
-								for($z = $zmin; $z <= $zmax; $z++){
-									if ($this->setBlock(new Vector3($x, $y, $z), $level, $item, isset($args[7]) ? $args[7] : 0)) {
-										$n++;
-										if (is_int($n/10000)) {
-											$sender->sendMessage(new TranslationContainer("$n out of $nmax blocks filled, now at $x $y $z", []));
-										}
-									}
-									else {
-										$sender->sendMessage(TextFormat::RED . new TranslationContainer("Error after filling $n out of $nmax blocks.", []));
-										return false;
-									}
-								}
-							}
-						}
-						$sender->sendMessage(new TranslationContainer("Total of $n blocks filled.", []));
-						return true;
-					}
-					$sender->sendMessage(TextFormat::RED . new TranslationContainer($args[6] . " is not a valid block.", []));
-					return false;
-				}
-					$sender->sendMessage(TextFormat::RED . new TranslationContainer($args[$a] . " is not a valid coordinate.", []));
-					$sender->sendMessage(new TranslationContainer("commands.generic.usage", [$this->usageMessage]));
-				return false;
-			}
-			$sender->sendMessage(TextFormat::RED . new TranslationContainer("参数错误", []));
+		if(count($args) < 7 or count($args) > 8){
 			$sender->sendMessage(new TranslationContainer("commands.generic.usage", [$this->usageMessage]));
 			return false;
 		}
+
+		$coords = [];
+		for($i = 0; $i < 6; ++$i){
+			$value = self::parseInteger($args[$i] ?? "");
+			$isY = $i % 3 === 1;
+			if($value === null or $value < ($isY ? 0 : self::MIN_COORD) or $value > ($isY ? 127 : self::MAX_COORD)){
+				$sender->sendMessage(TextFormat::RED . "Invalid or out-of-world coordinate at argument " . ($i + 1) . ".");
+				return false;
+			}
+			$coords[] = $value;
+		}
+		[$x1, $y1, $z1, $x2, $y2, $z2] = $coords;
+		$xmin = min($x1, $x2);
+		$xmax = max($x1, $x2);
+		$ymin = min($y1, $y2);
+		$ymax = max($y1, $y2);
+		$zmin = min($z1, $z2);
+		$zmax = max($z1, $z2);
+		$width = $xmax - $xmin + 1;
+		$height = $ymax - $ymin + 1;
+		$depth = $zmax - $zmin + 1;
+		$chunkWidth = ($xmax >> 4) - ($xmin >> 4) + 1;
+		$chunkDepth = ($zmax >> 4) - ($zmin >> 4) + 1;
+		if($width > intdiv(intdiv(self::MAX_BLOCKS, $height), $depth) or $chunkWidth > intdiv(self::MAX_CHUNKS, $chunkDepth)){
+			$sender->sendMessage(TextFormat::RED . "Fill is limited to " . self::MAX_BLOCKS . " blocks across " . self::MAX_CHUNKS . " chunks per command.");
+			return false;
+		}
+
+		$block = self::parseBlock($args[6] ?? "", $args[7] ?? null);
+		if($block === null){
+			$sender->sendMessage(TextFormat::RED . "Invalid block or block damage (expected 0–15).");
+			return false;
+		}
+		$level = $sender instanceof Player ? $sender->getLevel() : $sender->getServer()->getDefaultLevel();
+		if($level === null){
+			$sender->sendMessage(TextFormat::RED . "No world available for fill.");
+			return false;
+		}
+
+		$changed = $unchanged = 0;
+		$total = $width * $height * $depth;
+		for($x = $xmin; $x <= $xmax; ++$x){
+			for($y = $ymin; $y <= $ymax; ++$y){
+				for($z = $zmin; $z <= $zmax; ++$z){
+					if($level->setBlock(new Vector3($x, $y, $z), clone $block)){
+						++$changed;
+						continue;
+					}
+					// setBlock also returns false when the loaded block already matches.
+					if($level->isChunkLoaded($x >> 4, $z >> 4)){
+						$current = $level->getBlockAt($x, $y, $z, false);
+						if($current->getId() === $block->getId() and $current->getDamage() === $block->getDamage()){
+							++$unchanged;
+							continue;
+						}
+					}
+					$sender->sendMessage(TextFormat::RED . "Fill stopped at $x $y $z: $changed changed, $unchanged already matching out of $total blocks.");
+					return false;
+				}
+			}
+		}
+		$sender->sendMessage("Fill complete: $changed changed, $unchanged already matching.");
+		return true;
 	}
 
-	private function setBlock(Vector3 $p, Level $lvl, ItemBlock $b, int $meta = 0) : bool{
-		$block = $b->getBlock();
-		$block->setDamage($meta);
-		$lvl->setBlock($p, $block);
-		return true;
+	private static function parseInteger(string $value) : ?int{
+		return is_numeric($value) && is_int($value + 0) ? $value + 0 : null;
+	}
+
+	private static function parseBlock(string $value, ?string $damage) : ?Block{
+		if(!preg_match('/\A(?:minecraft:)?([a-z0-9_]+)(?::([0-9]+))?\z/i', $value, $matches)){
+			return null;
+		}
+		$id = self::parseInteger($matches[1]);
+		// Keep the names and aliases previously resolved through Item::fromString().
+		$constant = Item::class . "::" . strtoupper($matches[1]);
+		if($id === null and defined($constant)){
+			$id = constant($constant);
+		}
+		$meta = self::parseInteger($damage ?? $matches[2] ?? "0");
+		if(!is_int($id) or $id < 0 or $id > 255 or !isset(Block::$list[$id]) or $meta === null or $meta < 0 or $meta > 15){
+			return null;
+		}
+		return Block::get($id, $meta);
 	}
 }

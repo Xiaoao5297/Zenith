@@ -77,10 +77,16 @@ class NBT{
 	const MAX_TOTAL_TAGS = 100000;
 	private $tagCount = 0;
 
+	const MAX_PLAYER_NBT_BYTES = 16 * 1024 * 1024;
+	const MAX_LEVEL_NBT_BYTES = 32 * 1024 * 1024;
+	const MAX_CHUNK_NBT_BYTES = 16 * 1024 * 1024;
+	const MAX_IMPORTED_NBT_BYTES = 64 * 1024 * 1024;
+
 	public $buffer;
 	private $offset;
 	public $endianness;
 	private $data;
+	private $strictDiskRead = false;
 
 
 	/**
@@ -441,6 +447,9 @@ class NBT{
 	}
 
 	public function get($len){
+		if($this->strictDiskRead and $len !== true and ($len < 0 or $len > strlen($this->buffer) - $this->offset)){
+			throw new \UnexpectedValueException("Incomplete NBT value at byte " . $this->offset);
+		}
 		if($len < 0){
 			$this->offset = strlen($this->buffer) - 1;
 			return "";
@@ -469,18 +478,64 @@ class NBT{
 		$this->tagCount = 0;
 		$this->offset = 0;
 		$this->buffer = $buffer;
-		$this->data = $this->readTag();
-		if($doMultiple and $this->offset < strlen($this->buffer)){
-			$this->data = [$this->data];
-			do{
-				$this->data[] = $this->readTag();
-			}while($this->offset < strlen($this->buffer));
+		try{
+			$this->data = $this->readTag();
+			if($doMultiple and $this->offset < strlen($this->buffer)){
+				$this->data = [$this->data];
+				do{
+					$this->data[] = $this->readTag();
+				}while($this->offset < strlen($this->buffer));
+			}
+		}finally{
+			$this->buffer = "";
 		}
-		$this->buffer = "";
 	}
 
-	public function readCompressed($buffer, $compression = ZLIB_ENCODING_GZIP){
-		$this->read(zlib_decode($buffer));
+	/** The compression argument is retained for compatibility; the decoder auto-detects the format. */
+	public function readCompressed($buffer, $compression = ZLIB_ENCODING_GZIP, int $maxBytes = self::MAX_IMPORTED_NBT_BYTES){
+		$this->readDiskRoot(self::decodeCompressed($buffer, $maxBytes));
+	}
+
+	/** Read a single complete NBT root from disk, without changing ordinary raw NBT parsing. */
+	public function readDiskRoot(string $buffer) : void{
+		$this->strictDiskRead = true;
+		try{
+			$this->read($buffer);
+			if($this->offset !== strlen($buffer)){
+				throw new \UnexpectedValueException("Unexpected bytes after the NBT root");
+			}
+		}finally{
+			$this->strictDiskRead = false;
+		}
+	}
+
+	public function isStrictDiskRead() : bool{
+		return $this->strictDiskRead;
+	}
+
+	/** An offline importer with known large legitimate data may supply a larger positive budget. */
+	public static function decodeCompressed($buffer, int $maxBytes) : string{
+		if($maxBytes <= 0){
+			throw new \InvalidArgumentException("Compressed NBT requires a positive byte budget");
+		}
+		$decoded = is_string($buffer) && $buffer !== "" ? @zlib_decode($buffer, $maxBytes) : false;
+		if($decoded === false or $decoded === "" or strlen($decoded) > $maxBytes){
+			throw new \UnexpectedValueException("Invalid compressed NBT or decompressed size exceeds $maxBytes bytes");
+		}
+		return $decoded;
+	}
+
+	public function readCompressedFile(string $path, int $maxBytes) : void{
+		// Permit compressor framing overhead for incompressible data within the output budget.
+		if($maxBytes <= 0 or $maxBytes > PHP_INT_MAX - 65537){
+			throw new \InvalidArgumentException("Invalid compressed NBT file budget");
+		}
+		$inputLimit = $maxBytes + 65536;
+		$buffer = @file_get_contents($path, false, null, 0, $inputLimit + 1);
+		if(!is_string($buffer) or strlen($buffer) > $inputLimit){
+			throw new \UnexpectedValueException("Cannot read $path within the $inputLimit byte compressed NBT budget");
+		}
+		$this->readCompressed($buffer, ZLIB_ENCODING_GZIP, $maxBytes);
 	}
 
 	/**
@@ -504,8 +559,11 @@ class NBT{
 		return false;
 	}
 
-	public function writeCompressed($compression = ZLIB_ENCODING_GZIP, $level = 7){
+	public function writeCompressed($compression = ZLIB_ENCODING_GZIP, $level = 7, ?int $maxBytes = null){
 		if(($write = $this->write()) !== false){
+			if($maxBytes !== null and strlen($write) > $maxBytes){
+				throw new \UnexpectedValueException("NBT exceeds the $maxBytes byte storage budget; previous file not replaced");
+			}
 			return zlib_encode($write, $compression, $level);
 		}
 
@@ -590,8 +648,12 @@ class NBT{
 				$tag->read($this);
 				break;
 
-			case NBT::TAG_End: //No named tag
 			default:
+				if($this->strictDiskRead){
+					throw new \UnexpectedValueException("Unknown NBT tag at byte " . ($this->offset - 1));
+				}
+				// Fall through for legacy raw NBT readers.
+			case NBT::TAG_End: //No named tag
 				$tag = new EndTag;
 				break;
 		}
@@ -656,7 +718,8 @@ class NBT{
 	}
 
 	public function getString(){
-		return $this->get($this->getShort());
+		$length = $this->getShort();
+		return $this->get($this->strictDiskRead ? $length & 0xffff : $length);
 	}
 
 	public function putString($v){

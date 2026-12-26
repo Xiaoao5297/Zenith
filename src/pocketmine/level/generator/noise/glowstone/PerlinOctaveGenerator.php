@@ -41,12 +41,15 @@ class PerlinOctaveGenerator extends OctaveGenerator{
 		return new PerlinOctaveGenerator(self::createOctaves($random, $octaves), $size_x, $size_y, $size_z);
 	}
 
-	protected int $size_x;
-	protected int $size_y;
-	protected int $size_z;
+	/** @var int */
+	protected $size_x;
+	/** @var int */
+	protected $size_y;
+	/** @var int */
+	protected $size_z;
 
 	/** @var float[] */
-	protected array $noise;
+	protected $noise;
 
 	/**
 	 * Creates a generator for multiple layers of Perlin noise.

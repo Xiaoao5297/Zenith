@@ -9,6 +9,7 @@ use pocketmine\network\protocol\Info;
 use pocketmine\network\protocol\ProtocolCompatibility;
 use pocketmine\network\protocol\v11\BatchPacket as BatchPacketV11;
 use pocketmine\network\protocol\v11\Info as InfoV11;
+use pocketmine\network\protocol\v84\LoginPacketV84;
 use pocketmine\Player;
 use pocketmine\Server;
 use pocketmine\utils\Config;
@@ -78,6 +79,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 	public function closeSession($identifier, $reason){
 		if(isset($this->players[$identifier])){
 			$player = $this->players[$identifier];
+			$this->network->clearLoginBudget($player);
 			unset($this->identifiers[spl_object_hash($player)]);
 			unset($this->players[$identifier]);
 			unset($this->identifiersACK[$identifier]);
@@ -87,6 +89,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 
 	public function close(Player $player, $reason = "unknown reason"){
 		if(isset($this->identifiers[$h = spl_object_hash($player)])){
+			$this->network->clearLoginBudget($player);
 			unset($this->players[$this->identifiers[$h]]);
 			unset($this->identifiersACK[$this->identifiers[$h]]);
 			$this->interface->closeSession($this->identifiers[$h], $reason);
@@ -102,11 +105,19 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
     }
 	
 	public function shutdown(){
+		$this->clearLoginBudgets();
 		$this->interface->shutdown();
 	}
 
 	public function emergencyShutdown(){
+		$this->clearLoginBudgets();
 		$this->interface->emergencyShutdown();
+	}
+
+	private function clearLoginBudgets(){
+		foreach($this->players as $player){
+			$this->network->clearLoginBudget($player);
+		}
 	}
 
 	public function openSession($identifier, $address, $port, $clientID){
@@ -146,7 +157,9 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 					$pk = $this->getPacket($packet->buffer, $this->players[$identifier]);
 					if($pk !== null){
 						$pk->protocol = (int) $this->players[$identifier]->getProtocol();
-						$pk->decode();
+						if(!$this->network->decodeInboundPacket($pk, $this->players[$identifier])){
+							return;
+						}
 						if($pk instanceof BatchPacketV11){
 							$this->network->processBatch($pk, $this->players[$identifier]);
 							return;
@@ -160,7 +173,8 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 			}catch(\Throwable $e){
 				$logger = $this->server->getLogger();
 				if(\pocketmine\DEBUG > 1 and isset($pk)){
-					$logger->debug("Exception in packet " . get_class($pk) . " 0x" . bin2hex($packet->buffer));
+					$details = $pk instanceof LoginPacketV84 ? " (" . strlen($packet->buffer) . " bytes)" : " 0x" . bin2hex($packet->buffer);
+					$logger->debug("Exception in packet " . get_class($pk) . $details);
 				}
 				$logger->logException($e);
 			}
@@ -168,13 +182,9 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 	}
 
 	public function blockAddress($address, $timeout = 300){
+		// NET-005: the old netsh toggle has no Server property or configuration binding.
+		// Keep the supported RakLib block/expiry path; do not install persistent OS rules.
 		$this->interface->blockAddress($address, $timeout);
-		if($this->server->netshBlock and filter_var($address, FILTER_VALIDATE_IP) !== false){
-			passthru('netsh advfirewall firewall add rule name=' . escapeshellarg('Scaxe_Block_' . $address) . ' dir=in remoteip=' . escapeshellarg($address) . ' action=block');
-			$this->server->getLogger()->notice("已成功调用Windows防火墙封禁此IP");
-		}elseif($this->server->netshBlock){
-			$this->server->getLogger()->warning("[Security] 非法IP，跳过 netsh 封禁: " . $address);
-		}
 	}
 
 	public function handleRaw($address, $port, $payload){

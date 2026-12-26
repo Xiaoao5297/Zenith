@@ -1,0 +1,11 @@
+# 地形生成阶段采样报告配置（仅用于性能诊断，正常游戏请勿启用）
+#
+# 需要同时在核心配置中打开 debug.generator-timing: true，否则收不到
+# GeneratorTimingEvent，本插件不会产生任何文件。
+#
+# 攒够多少条任务记录后追加并刷新一次 JSONL 文件。
+batch-size: 32
+# 单个 JSONL 文件达到多少字节后轮转（默认 10 MiB）。
+max-file-bytes: 10485760
+# 保留多少个轮转后的历史文件（0 表示不保留，直接覆盖）。
+max-backups: 3

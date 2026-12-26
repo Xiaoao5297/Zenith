@@ -79,12 +79,11 @@ class EffectCommand extends VanillaCommand{
 			$targets = [$player];
 		}
 
-		if(!$sender->hasPermission("pocketmine.command.effect.other")){
-			foreach($targets as $target){
-				if($target !== $sender){
-					$sender->sendMessage("You don't have permission to give effect to other player .");
-					return true;
-				}
+		foreach($targets as $target){
+			$permission = $target === $sender ? "pocketmine.command.effect" : "pocketmine.command.effect.other";
+			if(!$sender->hasPermission($permission)){
+				$sender->sendMessage(new TranslationContainer(TextFormat::RED . "%commands.generic.permission"));
+				return true;
 			}
 		}
 

@@ -39,51 +39,76 @@ class Utils{
 
 	/**
 	 * Atomically write $contents to $path: write a temp file, flush it,
-	 * then rename() over the target. rename() is atomic on the same
-	 * filesystem, so a crash/kill can never leave a truncated target file.
+	 * then rename() over the target on the same filesystem. This does not
+	 * guarantee durability across a machine/storage failure (PHP 7.3 has no fsync()).
 	 *
 	 * @return bool true on success
 	 */
-	public static function atomicWriteFile($path, $contents){
-		$dir = dirname($path);
-		if(!is_dir($dir)){
-			@mkdir($dir, 0777, true);
+	public static function atomicWriteFile($path, $contents, &$error = null){
+		$error = null;
+		if(!is_string($contents)){
+			$error = "encode: expected file contents";
+			return false;
 		}
-		// sweep stale temp files left by previously killed writes
-		$stale = glob($path . ".tmp.*");
-		if(is_array($stale)){
-			$now = time();
-			foreach($stale as $f){
-				if(is_file($f) and ($now - @filemtime($f)) > 3600){
-					@unlink($f);
-				}
-			}
+		$dir = dirname($path);
+		if(!is_dir($dir) and !@mkdir($dir, 0777, true) and !is_dir($dir)){
+			$error = "mkdir: could not create parent directory";
+			return false;
 		}
 		$tmp = $path . ".tmp." . getmypid() . "." . bin2hex(random_bytes(6));
-		$fp = @fopen($tmp, "wb");
+		$fp = @fopen($tmp, "xb");
 		if($fp === false){
+			$error = "open: could not create temporary file";
 			return false;
 		}
-		$len = strlen($contents);
-		$written = 0;
-		while($written < $len){
-			$n = @fwrite($fp, substr($contents, $written));
-			if($n === false or $n === 0){
-				break;
+		$published = false;
+		try{
+			$length = strlen($contents);
+			for($written = 0; $written < $length; $written += $n){
+				$n = @fwrite($fp, substr($contents, $written, 65536));
+				if($n === false or $n === 0){
+					$error = "write: incomplete temporary file";
+					return false;
+				}
 			}
-			$written += $n;
+			if(!@fflush($fp)){
+				$error = "flush: could not flush temporary file";
+				return false;
+			}
+			if(!@fclose($fp)){
+				$error = "close: could not close temporary file";
+				return false;
+			}
+			if(!@rename($tmp, $path)){
+				$error = "rename: could not publish temporary file";
+				return false;
+			}
+			$published = true;
+			return true;
+		}finally{
+			if(is_resource($fp)){
+				@fclose($fp);
+			}
+			if(!$published){
+				@unlink($tmp);
+			}
 		}
-		@fflush($fp);
-		@fclose($fp);
-		if($written !== $len){
-			@unlink($tmp);
-			return false;
+	}
+
+	/** The directory entry being replaced, not the target of an existing file symlink. */
+	public static function getFileWriteKey(string $path) : string{
+		$dir = dirname($path);
+		$suffix = basename($path);
+		while(($resolved = realpath($dir)) === false){
+			$parent = dirname($dir);
+			if($parent === $dir){
+				return $path;
+			}
+			$suffix = basename($dir) . DIRECTORY_SEPARATOR . $suffix;
+			$dir = $parent;
 		}
-		if(!@rename($tmp, $path)){
-			@unlink($tmp);
-			return false;
-		}
-		return true;
+		$key = rtrim($resolved, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $suffix;
+		return DIRECTORY_SEPARATOR === "\\" ? strtolower($key) : $key;
 	}
 
 	public static $online = true;

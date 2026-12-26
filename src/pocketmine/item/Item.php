@@ -1846,7 +1846,10 @@ class Item{
 	}
 
 	public final function deepEquals(Item $item, bool $checkDamage = true, bool $checkCompound = true, bool $checkCount = false) : bool{
-		if($this->equals($item, $checkDamage, $checkCompound, $checkCount)){
+		if(!$this->equals($item, $checkDamage, false, $checkCount)){
+			return false;
+		}
+		if(!$checkCompound or $this->getCompoundTag() === $item->getCompoundTag()){
 			return true;
 		}elseif($item->hasCompoundTag() and $this->hasCompoundTag()){
 			return NBT::matchTree($this->getNamedTag(), $item->getNamedTag());

@@ -11,8 +11,17 @@ class NodeEvaluator{
 	/** @var Level */
 	private $level;
 
+	/** @var bool 子类若覆盖 getBlock()（测试桩），继续走原 Vector3 路径以保留覆盖语义。 */
+	private $useIntegerBlockLookup;
+
 	public function __construct(Level $level){
 		$this->level = $level;
+		//真实 Level 直接走整数路径；只有子类可能覆盖 getBlock() 时才需要反射确认。
+		if(get_class($level) === Level::class){
+			$this->useIntegerBlockLookup = true;
+		}else{
+			$this->useIntegerBlockLookup = (new \ReflectionMethod($level, "getBlock"))->getDeclaringClass()->getName() === Level::class;
+		}
 	}
 
 	/** 整数路点代表其下方一格内的实际承托面（包含下半砖）。 */
@@ -26,7 +35,7 @@ class NodeEvaluator{
 		$minY = $y - $maxDrop;
 		$maxY = $y + $maxRise;
 		for($by = min(127, (int) ceil($maxY) - 1); $by >= max(0, (int) floor($minY) - 1); --$by){
-			$block = $this->level->getBlock(new Vector3($bx, $by, $bz));
+			$block = $this->lookupBlock($bx, $by, $bz);
 			$box = $block->canPassThrough() ? null : $block->getBoundingBox();
 			if($box === null or $box->maxY > $by + 1 or $box->maxY < $minY or $box->maxY > $maxY
 				or $x < $box->minX or $x > $box->maxX or $z < $box->minZ or $z > $box->maxZ){
@@ -47,7 +56,7 @@ class NodeEvaluator{
 			for($bz = (int) floor($body->minZ); $bz < $body->maxZ; ++$bz){
 				// 栅栏或墙的碰撞箱能伸到其所在方块上方。
 				for($by = max(0, (int) floor($y) - 1); $by < $body->maxY; ++$by){
-					$block = $this->level->getBlock(new Vector3($bx, $by, $bz));
+					$block = $this->lookupBlock($bx, $by, $bz);
 					if($avoidHazards and $by + 1 > $y and $this->isDangerous($block->getId())){
 						return false;
 					}
@@ -76,6 +85,13 @@ class NodeEvaluator{
 	}
 
 	public function getBlockId(int $x, int $y, int $z) : int{
-		return $this->level->getBlock(new Vector3($x, $y, $z))->getId();
+		return $this->lookupBlock($x, $y, $z)->getId();
+	}
+
+	private function lookupBlock(int $x, int $y, int $z){
+		if($this->useIntegerBlockLookup){
+			return $this->level->getBlockAt($x, $y, $z);
+		}
+		return $this->level->getBlock(new Vector3($x, $y, $z));
 	}
 }

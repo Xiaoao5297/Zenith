@@ -46,6 +46,8 @@ class RegisteredListener{
 	/** @var TimingsHandler */
 	private $timings;
 
+	/** @var string|null */
+	private $eventClass;
 
 	/**
 	 * @param Listener       $listener
@@ -54,14 +56,16 @@ class RegisteredListener{
 	 * @param Plugin         $plugin
 	 * @param boolean        $ignoreCancelled
 	 * @param TimingsHandler $timings
+	 * @param string|null    $eventClass
 	 */
-	public function __construct(Listener $listener, EventExecutor $executor, $priority, Plugin $plugin, $ignoreCancelled, TimingsHandler $timings){
+	public function __construct(Listener $listener, EventExecutor $executor, $priority, Plugin $plugin, $ignoreCancelled, TimingsHandler $timings, $eventClass = null){
 		$this->listener = $listener;
 		$this->priority = $priority;
 		$this->plugin = $plugin;
 		$this->executor = $executor;
 		$this->ignoreCancelled = $ignoreCancelled;
 		$this->timings = $timings;
+		$this->eventClass = $eventClass;
 	}
 
 	/**
@@ -89,12 +93,18 @@ class RegisteredListener{
 	 * @param Event $event
 	 */
 	public function callEvent(Event $event){
+		if($this->eventClass !== null and !($event instanceof $this->eventClass)){
+			return;
+		}
 		if($event instanceof Cancellable and $event->isCancelled() and $this->isIgnoringCancelled()){
 			return;
 		}
 		$this->timings->startTiming();
-		$this->executor->execute($this->listener, $event);
-		$this->timings->stopTiming();
+		try{
+			$this->executor->execute($this->listener, $event);
+		}finally{
+			$this->timings->stopTiming();
+		}
 	}
 
 	public function __destruct(){

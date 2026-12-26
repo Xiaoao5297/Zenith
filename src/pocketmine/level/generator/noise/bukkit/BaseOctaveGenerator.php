@@ -7,11 +7,14 @@ namespace pocketmine\level\generator\noise\bukkit;
 abstract class BaseOctaveGenerator{
 
 	/** @var NoiseGenerator[] */
-	protected array $octaves;
+	protected $octaves;
 
-	protected float $x_scale = 1.0;
-	protected float $y_scale = 1.0;
-	protected float $z_scale = 1.0;
+	/** @var float */
+	protected $x_scale = 1.0;
+	/** @var float */
+	protected $y_scale = 1.0;
+	/** @var float */
+	protected $z_scale = 1.0;
 
 	/**
 	 * @param NoiseGenerator[] $octaves

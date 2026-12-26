@@ -63,6 +63,15 @@ class GeneratorWorld implements World, ObjectChunkManager{
 		return $this->seed;
 	}
 
+	/**
+	 * 清空内部 adapter 缓存的区块引用。
+	 * PopulationTask 每轮都会 cleanChunks()，持久化的 world 不能跨任务
+	 * 继续持有上一轮的 FullChunk 对象。
+	 */
+	public function clearBlockCache(){
+		$this->blocks->clearChunkCache();
+	}
+
 	public function getBlockId($x, $y, $z){
 		return $this->blocks->getBlockId($x, $y, $z);
 	}

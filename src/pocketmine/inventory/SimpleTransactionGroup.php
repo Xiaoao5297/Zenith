@@ -14,6 +14,10 @@ use pocketmine\Server;
 class SimpleTransactionGroup implements TransactionGroup{
 	private $creationTime;
 	protected $hasExecuted = false;
+	/** @var bool */
+	private $executing = false;
+	/** @var bool */
+	private $commitStarted = false;
 	/** @var Player */
 	protected $source = null;
 
@@ -51,7 +55,7 @@ class SimpleTransactionGroup implements TransactionGroup{
 	}
 
 	public function addTransaction(Transaction $transaction){
-		if(isset($this->transactions[spl_object_hash($transaction)])){
+		if($this->commitStarted or isset($this->transactions[spl_object_hash($transaction)])){
 			return;
 		}
 		foreach($this->transactions as $hash => $tx){
@@ -75,19 +79,25 @@ class SimpleTransactionGroup implements TransactionGroup{
 	 */
 	protected function matchItems(array &$needItems, array &$haveItems){
 		foreach($this->transactions as $key => $ts){
-			if($ts->getTargetItem()->getId() !== Item::AIR){
-				$needItems[] = $ts->getTargetItem();
+			$targetItem = $ts->getTargetItem();
+			if($targetItem->getId() !== Item::AIR && $targetItem->getCount() > 0){
+				$needItems[] = $targetItem;
 			}
 			$checkSourceItem = $ts->getInventory()->getItem($ts->getSlot());
 			$sourceItem = $ts->getSourceItem();
-			if(!$checkSourceItem->deepEquals($sourceItem) or $sourceItem->getCount() !== $checkSourceItem->getCount()){
+			if(!$checkSourceItem->deepEquals($sourceItem, true, true, true)){
 				return false;
 			}
-			if($sourceItem->getId() !== Item::AIR){
+			if($sourceItem->getId() !== Item::AIR && $sourceItem->getCount() > 0){
 				$haveItems[] = $sourceItem;
 			}
 		}
 
+		self::balanceItems($needItems, $haveItems);
+		return true;
+	}
+
+	private static function balanceItems(array &$needItems, array &$haveItems) : void{
 		foreach($needItems as $i => $needItem){
 			foreach($haveItems as $j => $haveItem){
 				if($needItem->deepEquals($haveItem)){
@@ -104,47 +114,135 @@ class SimpleTransactionGroup implements TransactionGroup{
 				}
 			}
 		}
-
-		return true;
 	}
 
 	public function canExecute(){
+		if($this->commitStarted or $this->hasExecuted()){
+			return false;
+		}
 		foreach($this->transactions as $transaction){
 			$item = $transaction->getTargetItem();
-			if($item->getCount() > $item->getMaxStackSize()){
+			$inventory = $transaction->getInventory();
+			$size = $inventory->getSize() + ($inventory instanceof PlayerInventory ? 4 : 0);
+			if($transaction->getSlot() < 0 or $transaction->getSlot() >= $size or $item->getCount() > $item->getMaxStackSize()){
 				return false;
 			}
 		}
 		$haveItems = [];
 		$needItems = [];
 
-		return $this->matchItems($haveItems, $needItems) and count($haveItems) === 0 and count($needItems) === 0 and count($this->transactions) > 0;
+		return $this->matchItems($needItems, $haveItems) and count($haveItems) === 0 and count($needItems) === 0 and count($this->transactions) > 0;
 	}
 
 	public function execute(){
-		if($this->hasExecuted() or !$this->canExecute()){
+		if($this->executing or !$this->canExecute()){
 			return false;
 		}
 
-		Server::getInstance()->getPluginManager()->callEvent($ev = new InventoryTransactionEvent($this));
-		if($ev->isCancelled()){
-			foreach($this->inventories as $inventory){
-				if($inventory instanceof PlayerInventory){
-					$inventory->sendArmorContents($this->getSource());
-				}
-				$inventory->sendContents($this->getSource());
+		$this->executing = true;
+		try{
+			$server = Server::getInstance();
+			$server->getPluginManager()->callEvent($ev = new InventoryTransactionEvent($this));
+			if($ev->isCancelled() or !$this->canExecute()){
+				$this->resyncInventories();
+				return false;
 			}
 
+			// 组事件可调整事务；进入逐槽事件后冻结该批，不允许监听器重新提交或修改组。
+			$this->commitStarted = true;
+			if(!$this->commitSlots()){
+				$this->resyncInventories();
+				return false;
+			}
+			return true;
+		}finally{
+			$this->executing = false;
+		}
+	}
+
+	private function commitSlots() : bool{
+		$resolved = [];
+		$multiSlot = count($this->transactions) > 1;
+		foreach($this->transactions as $transaction){
+			$inventory = $transaction->getInventory();
+			$slot = $transaction->getSlot();
+			if(get_class($inventory) === DoubleChestInventory::class){
+				[$inventory, $slot] = $inventory->resolveTransactionSlot($slot);
+			}
+			if((!$multiSlot && $inventory instanceof CoreAtomicSlotInventory)
+				or !($inventory instanceof BaseInventory) or !$inventory->supportsTransactionSlots()){
+				// 外部 setter 可能自行写入、派发事件或返回拒绝，既不能探写也不能绕过。
+				// 单槽仍调用原 setter；多槽不能保证原子性，因此在写任一槽前拒绝。
+				if($multiSlot){
+					return false;
+				}
+				$this->hasExecuted = (bool) $transaction->getInventory()->setItem($transaction->getSlot(), $transaction->getTargetItem());
+				return $this->hasExecuted;
+			}
+			$key = spl_object_hash($inventory) . ":" . $slot;
+			if(isset($resolved[$key])){
+				return false; // 两个逻辑槽不能写同一个物理槽。
+			}
+			$target = $transaction->getTargetItem();
+			$snapshot = $inventory->snapshotTransactionSlot($slot, $transaction->getSourceItem(), $target);
+			if($snapshot === null){
+				return false;
+			}
+			$resolved[$key] = [$inventory, $slot, $snapshot, $target, $transaction->getInventory(), $transaction->getSlot()];
+		}
+
+		$changes = [];
+		$needItems = [];
+		$haveItems = [];
+		foreach($resolved as [$inventory, $slot, $snapshot, $target]){
+			$change = $inventory->prepareTransactionSlot($snapshot, $target);
+			if($change === null){
+				return false;
+			}
+			$changes[] = $change;
+			$old = $change["old"];
+			if($old->getId() !== Item::AIR && $old->getCount() > 0){
+				$haveItems[] = clone $old;
+			}
+			if($change["item"] !== null){
+				$needItems[] = clone $change["item"];
+			}
+		}
+		foreach($changes as ["inventory" => $inventory, "index" => $slot, "item" => $item]){
+			if(!$inventory->validateTransactionItem($slot, $item)){
+				return false;
+			}
+		}
+		foreach($resolved as [$inventory, $slot, $snapshot, $target, $logicalInventory, $logicalSlot]){
+			if(get_class($logicalInventory) === DoubleChestInventory::class && $logicalInventory->resolveTransactionSlot($logicalSlot) !== [$inventory, $slot]){
+				return false;
+			}
+		}
+		// 允许守恒的插件替换；插件若要改变物品总量，可取消组并自行写槽。
+		self::balanceItems($needItems, $haveItems);
+		if(count($needItems) > 0 or count($haveItems) > 0 or !BaseInventory::commitTransactionSlots($changes)){
 			return false;
 		}
-
-		foreach($this->transactions as $transaction){
-			$transaction->getInventory()->setItem($transaction->getSlot(), $transaction->getTargetItem());
-		}
-
 		$this->hasExecuted = true;
-
+		foreach($changes as ["inventory" => $inventory, "index" => $slot, "old" => $old, "notify" => $notify]){
+			if($notify){
+				$inventory->notifyAtomicSlot($slot, $old);
+			}
+		}
 		return true;
+	}
+
+	private function resyncInventories() : void{
+		$source = $this->getSource();
+		if($source === null or !$source->isOnline()){
+			return;
+		}
+		foreach($this->inventories as $inventory){
+			if($inventory instanceof PlayerInventory){
+				$inventory->sendArmorContents($source);
+			}
+			$inventory->sendContents($source);
+		}
 	}
 
 	public function hasExecuted(){
