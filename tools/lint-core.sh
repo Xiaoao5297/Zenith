@@ -9,8 +9,8 @@ if ! command -v -- "$php_bin" >/dev/null; then
 	printf 'PHP CLI not found: %s\n' "$php_bin" >&2
 	exit 2
 fi
-if ! "$php_bin" -n -r 'exit(PHP_VERSION_ID >= 70300 && PHP_VERSION_ID < 70500 ? 0 : 1);'; then
-	printf 'PHP 7.3 or 7.4 is required: %s\n' "$php_bin" >&2
+if ! "$php_bin" -n -r 'exit(PHP_VERSION_ID >= 70300 ? 0 : 1);'; then
+	printf 'PHP 7.3 or newer is required: %s\n' "$php_bin" >&2
 	exit 2
 fi
 
