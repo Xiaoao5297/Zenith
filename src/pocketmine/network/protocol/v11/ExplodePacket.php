@@ -60,9 +60,9 @@ class ExplodePacket extends DataPacket{
 		$this->buffer .= \pack("N", \count($this->records));
 		if(\count($this->records) > 0){
 			foreach($this->records as $record){
-				$this->buffer .= \chr($record->x);
-				$this->buffer .= \chr($record->y);
-				$this->buffer .= \chr($record->z);
+				$this->buffer .= \chr((int) $record->x);
+				$this->buffer .= \chr((int) $record->y);
+				$this->buffer .= \chr((int) $record->z);
 			}
 		}
 	}

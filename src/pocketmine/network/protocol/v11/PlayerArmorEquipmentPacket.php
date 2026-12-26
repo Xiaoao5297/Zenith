@@ -50,10 +50,10 @@ class PlayerArmorEquipmentPacket extends DataPacket{
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= Binary::writeLong($this->eid);
-		$this->buffer .= \chr($this->slots[0]);
-		$this->buffer .= \chr($this->slots[1]);
-		$this->buffer .= \chr($this->slots[2]);
-		$this->buffer .= \chr($this->slots[3]);
+		$this->buffer .= \chr((int) $this->slots[0]);
+		$this->buffer .= \chr((int) $this->slots[1]);
+		$this->buffer .= \chr((int) $this->slots[2]);
+		$this->buffer .= \chr((int) $this->slots[3]);
 	}
 
 }

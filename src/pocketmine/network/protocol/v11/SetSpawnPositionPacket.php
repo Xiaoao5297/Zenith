@@ -48,7 +48,7 @@ class SetSpawnPositionPacket extends DataPacket{
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= \pack("N", $this->x);
 		$this->buffer .= \pack("N", $this->z);
-		$this->buffer .= \chr($this->y);
+		$this->buffer .= \chr((int) $this->y);
 	}
 
 }

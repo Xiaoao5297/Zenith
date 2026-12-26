@@ -48,7 +48,7 @@ class SetEntityLinkPacket extends DataPacket{
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= Binary::writeLong($this->from);
 		$this->buffer .= Binary::writeLong($this->to);
-		$this->buffer .= \chr($this->type);
+		$this->buffer .= \chr((int) $this->type);
 	}
 
 }

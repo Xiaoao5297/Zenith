@@ -55,8 +55,8 @@ class PlayerEquipmentPacket extends DataPacket{
 		$this->buffer .= Binary::writeLong($this->eid);
 		$this->buffer .= \pack("n", $this->item);
 		$this->buffer .= \pack("n", $this->meta);
-		$this->buffer .= \chr($this->slot);
-		$this->buffer .= \chr($this->selectedSlot);
+		$this->buffer .= \chr((int) $this->slot);
+		$this->buffer .= \chr((int) $this->selectedSlot);
 	}
 
 }

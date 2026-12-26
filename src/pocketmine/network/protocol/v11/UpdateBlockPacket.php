@@ -57,8 +57,8 @@ class UpdateBlockPacket extends DataPacket{
 		foreach($this->records as $r){
 			$this->buffer .= \pack("N", $r[0]);
 			$this->buffer .= \pack("N", $r[1]);
-			$this->buffer .= \chr($r[2]);
-			$this->buffer .= \chr($r[3]);
+			$this->buffer .= \chr((int) $r[2]);
+			$this->buffer .= \chr((int) $r[3]);
 			$this->buffer .= \chr(($r[5] << 4) | $r[4]);
 		}
 	}

@@ -49,7 +49,7 @@ class Chunk extends BaseFullChunk{
 	}
 
 	public function setBlockId($x, $y, $z, $id){
-		$this->blocks[($x << 11) | ($z << 7) | $y] = chr($id);
+		$this->blocks[($x << 11) | ($z << 7) | $y] = chr((int) $id);
 		$this->setChanged();
 	}
 
@@ -94,7 +94,7 @@ class Chunk extends BaseFullChunk{
 		$changed = false;
 
 		if($blockId !== null){
-			$blockId = chr($blockId);
+			$blockId = chr((int) $blockId);
 			if($this->blocks[$i] !== $blockId){
 				$this->blocks[$i] = $blockId;
 				$changed = true;

@@ -46,7 +46,7 @@ class ContainerSetDataPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->windowid);
+		$this->buffer .= \chr((int) $this->windowid);
 		$this->buffer .= \pack("n", $this->property);
 		$this->buffer .= \pack("n", $this->value);
 	}

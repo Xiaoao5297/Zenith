@@ -63,7 +63,7 @@ class EntityEventPacket extends DataPacket{
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= Binary::writeLong($this->eid);
-		$this->buffer .= \chr($this->event);
+		$this->buffer .= \chr((int) $this->event);
 	}
 
 }

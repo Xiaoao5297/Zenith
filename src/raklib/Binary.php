@@ -125,7 +125,7 @@ class Binary{
 	 * @return string
 	 */
 	public static function writeByte($c){
-		return chr($c);
+		return chr((int) $c);
 	}
 
 	/**

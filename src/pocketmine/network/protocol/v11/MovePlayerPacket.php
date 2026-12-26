@@ -76,7 +76,7 @@ class MovePlayerPacket extends DataPacket{
 		$this->buffer .= (\ENDIANNESS === 0 ? \pack("f", $this->yaw) : \strrev(\pack("f", $this->yaw)));
 		$this->buffer .= (\ENDIANNESS === 0 ? \pack("f", $this->bodyYaw) : \strrev(\pack("f", $this->bodyYaw))); //TODO
 		$this->buffer .= (\ENDIANNESS === 0 ? \pack("f", $this->pitch) : \strrev(\pack("f", $this->pitch)));
-		$this->buffer .= \chr($this->mode);
+		$this->buffer .= \chr((int) $this->mode);
 		$this->buffer .= \chr($this->onGround > 0);
 	}
 

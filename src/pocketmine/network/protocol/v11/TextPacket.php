@@ -69,7 +69,7 @@ class TextPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->type);
+		$this->buffer .= \chr((int) $this->type);
 		switch($this->type){
 			case self::TYPE_CHAT:
 				$this->putString($this->source);

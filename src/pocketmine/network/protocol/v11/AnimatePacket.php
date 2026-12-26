@@ -46,7 +46,7 @@ class AnimatePacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->action);
+		$this->buffer .= \chr((int) $this->action);
 		$this->buffer .= Binary::writeLong($this->eid);
 	}
 

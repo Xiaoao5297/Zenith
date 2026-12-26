@@ -48,7 +48,7 @@ class ChunkSection implements \pocketmine\level\format\ChunkSection{
 	}
 
 	public function setBlockId($x, $y, $z, $id){
-		$this->blocks[($y << 8) + ($z << 4) + $x] = chr($id);
+		$this->blocks[($y << 8) + ($z << 4) + $x] = chr((int) $id);
 	}
 
 	public function getBlockData($x, $y, $z){
@@ -91,7 +91,7 @@ class ChunkSection implements \pocketmine\level\format\ChunkSection{
 		$changed = false;
 
 		if($blockId !== null){
-			$blockId = chr($blockId);
+			$blockId = chr((int) $blockId);
 			if($this->blocks[$i] !== $blockId){
 				$this->blocks[$i] = $blockId;
 				$changed = true;
