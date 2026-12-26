@@ -1330,16 +1330,16 @@ class Item{
 			if(!isset($b[1])){
 				$meta = 0;
 			}else{
-				$meta = $b[1] & 0xFFFF;
+				$meta = (int) $b[1] & 0xFFFF;
 			}
 
 			if(defined(Item::class . "::" . strtoupper($b[0]))){
 				$item = self::get(constant(Item::class . "::" . strtoupper($b[0])), $meta);
 				if($item->getId() === self::AIR and strtoupper($b[0]) !== "AIR"){
-					$item = self::get($b[0] & 0xFFFF, $meta);
+					$item = self::get((int) $b[0] & 0xFFFF, $meta);
 				}
 			}else{
-				$item = self::get($b[0] & 0xFFFF, $meta);
+				$item = self::get((int) $b[0] & 0xFFFF, $meta);
 			}
 
 			return $item;
@@ -1372,7 +1372,7 @@ class Item{
             $name = $item->getName();
         }
     
-        $this->id = $id & 0xffff;
+        $this->id = (int) $id & 0xffff;
     
         // 修复行 - 添加严格的类型检查
         $this->meta = ($meta !== null && is_numeric($meta)) ? ((int)$meta) & 0xffff : null;
@@ -1740,7 +1740,7 @@ class Item{
 	}
 
 	public function setDamage($meta){
-		$this->meta = $meta !== null ? $meta & 0xFFFF : null;
+		$this->meta = $meta !== null ? ((int) $meta) & 0xFFFF : null;
 	}
 
 	public function getMaxStackSize() : int{

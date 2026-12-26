@@ -90,13 +90,13 @@ abstract class DataPacket extends \stdClass{
 
 	protected function get($len){
 		if($len < 0){
-			$this->offset = \strlen($this->buffer) - 1;
+			$this->offset = \strlen((string) $this->buffer) - 1;
 			return "";
 		}elseif($len === \true){
-			return \substr($this->buffer, $this->offset);
+			return \substr((string) $this->buffer, $this->offset);
 		}
 
-		return $len === 1 ? $this->buffer[$this->offset++] : \substr($this->buffer, ($this->offset += $len) - $len, $len);
+		return $len === 1 ? $this->buffer[$this->offset++] : \substr((string) $this->buffer, ($this->offset += $len) - $len, $len);
 	}
 
 	protected function put($str){
@@ -171,7 +171,7 @@ abstract class DataPacket extends \stdClass{
 
 	protected function putDataArray(array $data = []){
 		foreach($data as $v){
-			$this->buffer .= \substr(\pack("N", \strlen($v)), 1);
+			$this->buffer .= \substr(\pack("N", \strlen((string) $v)), 1);
 			$this->buffer .= $v;
 		}
 	}
@@ -211,7 +211,7 @@ abstract class DataPacket extends \stdClass{
 	}
 
 	protected function putString($v){
-		$this->buffer .= \pack("n", \strlen($v));
+		$this->buffer .= \pack("n", \strlen((string) $v));
 		$this->buffer .= $v;
 	}
 
@@ -227,7 +227,7 @@ abstract class DataPacket extends \stdClass{
 				$pk->protocol1 = $this->protocol1 ?? Info::CURRENT_PROTOCOL;
 				$pk->protocol2 = $this->protocol2 ?? $pk->protocol1;
 				$pk->clientId = $this->clientId ?? 0;
-				$pk->clientUUID = \pocketmine\utils\UUID::fromData("v11", strtolower($pk->username), (string) $pk->clientId);
+				$pk->clientUUID = \pocketmine\utils\UUID::fromData("v11", strtolower((string) $pk->username), (string) $pk->clientId);
 				$pk->serverAddress = "";
 				$pk->clientSecret = "";
 				$pk->skinName = ($this->slim ?? false) ? "Standard_Alex" : "Standard_Steve";

@@ -73,7 +73,7 @@ class SkullBlock extends Transparent{
 		if($face !== 0 && $fy > 0.5 && $target->getId() !== self::SKULL_BLOCK && !$down instanceof SkullBlock){
 			$this->getLevel()->setBlock($block, Block::get(Block::SKULL_BLOCK, 0), true, true);
 			if($face === 1){
-				$rot = new ByteTag("Rot", floor(($player->yaw * 16 / 360) + 0.5) & 0x0F);
+				$rot = new ByteTag("Rot", ((int) floor(($player->yaw * 16 / 360) + 0.5)) & 0x0F);
 			}else{
 				$rot = new ByteTag("Rot", 0);
 			}
@@ -92,7 +92,7 @@ class SkullBlock extends Transparent{
 			    }
 			}
 
-			$chunk = $this->getLevel()->getChunk($this->x >> 4, $this->z >> 4);
+			$chunk = $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4);
 			$pot = Tile::createTile(Tile::SKULL, $chunk, $nbt);
 			$this->getLevel()->setBlock($block, Block::get(Block::SKULL_BLOCK, $face), true, true);
 			return true;

@@ -65,7 +65,7 @@ class FlowerPot extends Flowable{
 			    }
 		    }
 		    
-			$pot = Tile::createTile("FlowerPot", $this->getLevel()->getChunk($this->x >> 4, $this->z >> 4), $nbt);
+			$pot = Tile::createTile("FlowerPot", $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4), $nbt);
 			return true;
 		}
 		return false;

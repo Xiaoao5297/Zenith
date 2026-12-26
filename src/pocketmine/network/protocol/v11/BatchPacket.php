@@ -45,7 +45,7 @@ class BatchPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \pack("N", \strlen($this->payload));
+		$this->buffer .= \pack("N", \strlen((string) $this->payload));
 		$this->buffer .= $this->payload;
 	}
 

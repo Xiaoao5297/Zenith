@@ -74,7 +74,7 @@ class PillagerOutpost extends Populator{
 
 		$outpost = new \pocketmine\level\generator\normal\object\PillagerOutpost();
 		$outpost->placeObject($level, $x, $y, $z, $random);
-		$footprint = self::getOutpostFootprintChunks((int) $level->getSeed(), $x >> 4, $z >> 4);
+		$footprint = self::getOutpostFootprintChunks((int) $level->getSeed(), (int) $x >> 4, (int) $z >> 4);
 		$this->markStructureFootprint($level, $footprint);
 		$spawnedEntityIds = $this->processLiveLevelFootprint($level, $footprint);
 		return ["targetX" => $x + 8, "targetY" => $y + 13, "targetZ" => $z + 8, "originX" => $x, "originY" => $y, "originZ" => $z, "spawnedEntityIds" => $spawnedEntityIds];
@@ -147,8 +147,8 @@ class PillagerOutpost extends Populator{
 	}
 
 	public static function getOutpostOrigin(ChunkManager $level, int $chunkX, int $chunkZ){
-		$probeX = $chunkX << 4;
-		$probeZ = $chunkZ << 4;
+		$probeX = (int) $chunkX << 4;
+		$probeZ = (int) $chunkZ << 4;
 		$chunk = $level->getChunk($chunkX, $chunkZ);
 		if($chunk !== null && method_exists($chunk, "getHeightMap")){
 			return ["x" => $probeX, "y" => (int) $chunk->getHeightMap(0, 0), "z" => $probeZ];

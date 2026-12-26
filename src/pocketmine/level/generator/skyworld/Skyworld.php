@@ -87,7 +87,7 @@ class Skyworld extends Generator
 
     public function generateChunk($chunkX, $chunkZ)
     {
-        $this->random->setSeed(0xa6fe78dc ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
+        $this->random->setSeed(0xa6fe78dc ^ ((int) $chunkX << 8) ^ (int) $chunkZ ^ (int) $this->level->getSeed());
         $noise = Generator::getFastNoise3D($this->noiseBase, 16, 128, 16, 4, 8, 4, $chunkX * 16, 0, $chunkZ * 16);
         $chunk = $this->level->getChunk($chunkX, $chunkZ);
 
@@ -133,7 +133,7 @@ class Skyworld extends Generator
 
     public function populateChunk($chunkX, $chunkZ)
     {
-        $this->random->setSeed(0xa6fe78dc ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
+        $this->random->setSeed(0xa6fe78dc ^ ((int) $chunkX << 8) ^ (int) $chunkZ ^ (int) $this->level->getSeed());
         
         // 1. 生成矿脉 (成簇生成的关键)
         foreach ($this->populators as $populator) {

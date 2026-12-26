@@ -56,7 +56,7 @@ class Fossil extends Populator{
 			return;
 		}
 
-		$surfaceY = $this->getHighestWorkableBlock($chunkX << 4, $chunkZ << 4);
+		$surfaceY = $this->getHighestWorkableBlock((int) $chunkX << 4, (int) $chunkZ << 4);
 		if($surfaceY <= 0){
 			return;
 		}

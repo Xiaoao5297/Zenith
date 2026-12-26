@@ -407,7 +407,7 @@ final class V011Translator{
 		}
 
 		$out = "";
-		$len = strlen($str);
+		$len = strlen((string) $str);
 		$offset = 0;
 		while($offset < $len){
 			if($offset + 4 > $len){

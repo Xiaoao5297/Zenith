@@ -49,8 +49,8 @@ class JungleBush extends Populator{
 		$this->level = $level;
 		$amount = $this->baseAmount + ($this->randomAmount > 0 ? $random->nextBoundedInt($this->randomAmount + 1) : 0);
 		for($i = 0; $i < $amount; ++$i){
-			$x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
-			$z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
+			$x = $random->nextRange((int) $chunkX << 4, ((int) $chunkX << 4) + 15);
+			$z = $random->nextRange((int) $chunkZ << 4, ((int) $chunkZ << 4) + 15);
 			$y = $this->getHighestWorkableBlock($x, $z);
 			if($y === -1){
 				continue;

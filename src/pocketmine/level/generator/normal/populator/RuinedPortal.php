@@ -98,15 +98,15 @@ class RuinedPortal extends Populator{
 		return [
 			"chunkX" => $chunkX,
 			"chunkZ" => $chunkZ,
-			"centerX" => ($chunkX << 4) + 8,
-			"centerZ" => ($chunkZ << 4) + 8,
+			"centerX" => ((int) $chunkX << 4) + 8,
+			"centerZ" => ((int) $chunkZ << 4) + 8,
 		];
 	}
 
 	public static function getRuinedPortalOrigin(int $seed, int $chunkX, int $chunkZ) : array{
 		return [
-			"x" => ($chunkX << 4) + 7,
-			"z" => ($chunkZ << 4) + 7,
+			"x" => ((int) $chunkX << 4) + 7,
+			"z" => ((int) $chunkZ << 4) + 7,
 		];
 	}
 
@@ -130,10 +130,10 @@ class RuinedPortal extends Populator{
 
 	public static function getRuinedPortalFootprintChunksFromOrigin(int $originX, int $originZ) : array{
 		$chunks = [];
-		$minChunkX = $originX >> 4;
-		$maxChunkX = ($originX + \pocketmine\level\generator\normal\object\RuinedPortal::WIDTH_X - 1) >> 4;
-		$minChunkZ = $originZ >> 4;
-		$maxChunkZ = ($originZ + \pocketmine\level\generator\normal\object\RuinedPortal::WIDTH_Z - 1) >> 4;
+		$minChunkX = (int) $originX >> 4;
+		$maxChunkX = ((int) ($originX + \pocketmine\level\generator\normal\object\RuinedPortal::WIDTH_X - 1)) >> 4;
+		$minChunkZ = (int) $originZ >> 4;
+		$maxChunkZ = ((int) ($originZ + \pocketmine\level\generator\normal\object\RuinedPortal::WIDTH_Z - 1)) >> 4;
 		for($chunkX = $minChunkX; $chunkX <= $maxChunkX; ++$chunkX){
 			for($chunkZ = $minChunkZ; $chunkZ <= $maxChunkZ; ++$chunkZ){
 				$chunks[] = ["chunkX" => $chunkX, "chunkZ" => $chunkZ];

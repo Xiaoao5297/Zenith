@@ -506,9 +506,9 @@ abstract class Entity extends Location implements Metadatable{
         }
 
         if($count > 0){
-            $r = ($color[0] / $count) & 0xff;
-            $g = ($color[1] / $count) & 0xff;
-            $b = ($color[2] / $count) & 0xff;
+            $r = ((int) ($color[0] / $count)) & 0xff;
+            $g = ((int) ($color[1] / $count)) & 0xff;
+            $b = ((int) ($color[2] / $count)) & 0xff;
 
             $this->setDataProperty(Entity::DATA_POTION_COLOR, Entity::DATA_TYPE_INT, ($r << 16) + ($g << 8) + $b);
             $this->setDataProperty(Entity::DATA_POTION_AMBIENT, Entity::DATA_TYPE_BYTE, $ambient ? 1 : 0);
@@ -1018,7 +1018,7 @@ abstract class Entity extends Location implements Metadatable{
                     $this->fireTicks = 0;
                 }
             }else{
-                if(!$this->hasEffect(Effect::FIRE_RESISTANCE) and (($this->fireTicks % 20) === 0 or $tickDiff > 20)){
+                if(!$this->hasEffect(Effect::FIRE_RESISTANCE) and ((((int) $this->fireTicks) % 20) === 0 or $tickDiff > 20)){
                     $ev = new EntityDamageEvent($this, EntityDamageEvent::CAUSE_FIRE_TICK, 1);
                     $this->attack($ev->getFinalDamage(), $ev);
                 }
@@ -1153,7 +1153,7 @@ abstract class Entity extends Location implements Metadatable{
     }
 
     public function getDirection(){
-        $rotation = ($this->yaw - 90) % 360;
+        $rotation = ((int) ($this->yaw - 90)) % 360;
         if($rotation < 0){
             $rotation += 360.0;
         }

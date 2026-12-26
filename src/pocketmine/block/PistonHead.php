@@ -35,7 +35,7 @@ class PistonHead extends Transparent{
 	protected $id = self::PISTON_HEAD;
 
 	public function __construct($meta = 0){
-		$this->meta = $meta & 0x0f;
+		$this->meta = ((int) $meta) & 0x0f;
 	}
 
 	public function getName() : string{

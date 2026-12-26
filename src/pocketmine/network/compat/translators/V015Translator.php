@@ -134,7 +134,7 @@ final class V015Translator{
 
 		$out = "";
 		$changed = false;
-		$len = strlen($str);
+		$len = strlen((string) $str);
 		$offset = 0;
 		while($offset < $len){
 			if($offset + 4 > $len){
@@ -365,7 +365,7 @@ final class V015Translator{
 
 		$out = "";
 		$changed = false;
-		$len = strlen($str);
+		$len = strlen((string) $str);
 		$offset = 0;
 		while($offset < $len){
 			if($offset + 4 > $len){

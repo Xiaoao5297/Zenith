@@ -33,7 +33,7 @@ class VillageStart extends StructureStart{
 		parent::__construct($chunkX, $chunkZ);
 
 		$weights = VillagePieces::getWeightedPieceList($rnd, $size);
-		$well = new VillageWellStart($world->getBiomeManager(), 0, $rnd, ($chunkX << 4) + 2, ($chunkZ << 4) + 2, $weights, $size);
+		$well = new VillageWellStart($world->getBiomeManager(), 0, $rnd, ((int) $chunkX << 4) + 2, ((int) $chunkZ << 4) + 2, $weights, $size);
 
 		$this->components[] = $well;
 		$well->buildComponent($well, $this->components, $rnd);

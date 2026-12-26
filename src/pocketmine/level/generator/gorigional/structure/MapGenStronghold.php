@@ -97,10 +97,10 @@ class MapGenStronghold extends MapGenStructure{
 			$centerX = self::javaRound(cos($angle) * $d);
 			$centerZ = self::javaRound(sin($angle) * $d);
 
-			$pos = $this->world->findBiomePosition(($centerX << 4) + 8, ($centerZ << 4) + 8, 112, self::LAND_BIOMES, $rnd);
+			$pos = $this->world->findBiomePosition(((int) $centerX << 4) + 8, ((int) $centerZ << 4) + 8, 112, self::LAND_BIOMES, $rnd);
 			if($pos !== null){
-				$centerX = $pos[0] >> 4;
-				$centerZ = $pos[2] >> 4;
+				$centerX = (int) $pos[0] >> 4;
+				$centerZ = (int) $pos[2] >> 4;
 			}
 
 			$this->positions[] = [$centerX, $centerZ];

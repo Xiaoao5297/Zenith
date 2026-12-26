@@ -43,15 +43,15 @@ class WorldChunkManager{
 	}
 
 	public function getBiome($x, $z){
-		$cx = $x >> 4;
-		$cz = $z >> 4;
+		$cx = (int) $x >> 4;
+		$cz = (int) $z >> 4;
 		$key = $cx . ':' . $cz;
 
 		if(!isset($this->cache[$key])){
-			$this->cache[$key] = $this->voronoiLayer->getInts($cx << 4, $cz << 4, 16, 16);
+			$this->cache[$key] = $this->voronoiLayer->getInts((int) $cx << 4, (int) $cz << 4, 16, 16);
 		}
 
-		return $this->cache[$key][($z & 15) * 16 + ($x & 15)] & 0xFF;
+		return $this->cache[$key][((int) $z & 15) * 16 + ((int) $x & 15)] & 0xFF;
 	}
 
 	/**
@@ -70,10 +70,10 @@ class WorldChunkManager{
 	 * 在中心周围 radius 格范围内按 1:4 群系层采样，确认全部属于允许群系。
 	 */
 	public function isBiomeAllowed($x, $z, $radius, array $allowedIDs){
-		$l = ($x - $radius) >> 2;
-		$i1 = ($z - $radius) >> 2;
-		$j1 = ($x + $radius) >> 2;
-		$k1 = ($z + $radius) >> 2;
+		$l = ((int) ($x - $radius)) >> 2;
+		$i1 = ((int) ($z - $radius)) >> 2;
+		$j1 = ((int) ($x + $radius)) >> 2;
+		$k1 = ((int) ($z + $radius)) >> 2;
 		$l1 = $j1 - $l + 1;
 		$i2 = $k1 - $i1 + 1;
 
@@ -92,10 +92,10 @@ class WorldChunkManager{
 	 * @return int[]|null [x, 0, z]
 	 */
 	public function findBiomePosition($x, $z, $radius, array $allowedIDs, JavaRandom $random){
-		$l = ($x - $radius) >> 2;
-		$i1 = ($z - $radius) >> 2;
-		$j1 = ($x + $radius) >> 2;
-		$k1 = ($z + $radius) >> 2;
+		$l = ((int) ($x - $radius)) >> 2;
+		$i1 = ((int) ($z - $radius)) >> 2;
+		$j1 = ((int) ($x + $radius)) >> 2;
+		$k1 = ((int) ($z + $radius)) >> 2;
 		$l1 = $j1 - $l + 1;
 		$i2 = $k1 - $i1 + 1;
 
@@ -104,8 +104,8 @@ class WorldChunkManager{
 		$j2 = 0;
 
 		for($k2 = 0; $k2 < $l1 * $i2; $k2++){
-			$l2 = ($l + $k2 % $l1) << 2;
-			$i3 = ($i1 + intdiv($k2, $l1)) << 2;
+			$l2 = ((int) ($l + $k2 % $l1)) << 2;
+			$i3 = ((int) ($i1 + intdiv($k2, $l1))) << 2;
 			$id = $ints[$k2] & 0xFF;
 
 			if(in_array($id, $allowedIDs, true) && ($position === null || $random->nextBoundedInt($j2 + 1) === 0)){

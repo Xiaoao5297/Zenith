@@ -133,8 +133,8 @@ class Temple extends VariableAmountPopulator{
 			self::$regionCandidateCache[$cacheKey] = [
 				"chunkX" => $chunkX,
 				"chunkZ" => $chunkZ,
-				"centerX" => ($chunkX << 4) + 8,
-				"centerZ" => ($chunkZ << 4) + 8,
+				"centerX" => ((int) $chunkX << 4) + 8,
+				"centerZ" => ((int) $chunkZ << 4) + 8,
 			];
 		}
 
@@ -145,8 +145,8 @@ class Temple extends VariableAmountPopulator{
 		$random = new Random(0);
 		$random->setSeed($seed ^ Level::chunkHash($chunkX, $chunkZ));
 		return [
-			"x" => ($chunkX << 4) + $random->nextBoundedInt(15) + self::PNX_LOCAL_CENTER_OFFSET,
-			"z" => ($chunkZ << 4) + $random->nextBoundedInt(15) + self::PNX_LOCAL_CENTER_OFFSET,
+			"x" => ((int) $chunkX << 4) + $random->nextBoundedInt(15) + self::PNX_LOCAL_CENTER_OFFSET,
+			"z" => ((int) $chunkZ << 4) + $random->nextBoundedInt(15) + self::PNX_LOCAL_CENTER_OFFSET,
 		];
 	}
 
@@ -170,10 +170,10 @@ class Temple extends VariableAmountPopulator{
 
 	public static function getTempleFootprintChunksFromOrigin(int $originX, int $originZ) : array{
 		$chunks = [];
-		$minChunkX = ($originX - 10) >> 4;
-		$maxChunkX = ($originX + 10) >> 4;
-		$minChunkZ = ($originZ - 10) >> 4;
-		$maxChunkZ = ($originZ + 10) >> 4;
+		$minChunkX = ((int) ($originX - 10)) >> 4;
+		$maxChunkX = ((int) ($originX + 10)) >> 4;
+		$minChunkZ = ((int) ($originZ - 10)) >> 4;
+		$maxChunkZ = ((int) ($originZ + 10)) >> 4;
 		for($chunkX = $minChunkX; $chunkX <= $maxChunkX; ++$chunkX){
 			for($chunkZ = $minChunkZ; $chunkZ <= $maxChunkZ; ++$chunkZ){
 				$chunks[] = ["chunkX" => $chunkX, "chunkZ" => $chunkZ];

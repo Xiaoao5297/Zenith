@@ -44,7 +44,7 @@ class ByteArrayTag extends NamedTag{
 	}
 
 	public function write(NBT $nbt){
-		$nbt->putInt(strlen($this->value));
+		$nbt->putInt(strlen((string) $this->value));
 		$nbt->put($this->value);
 	}
 }

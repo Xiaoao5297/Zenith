@@ -46,7 +46,7 @@ class NetherLava extends Populator{
 	}
 
 	private function lavaSpread($x, $y, $z){
-		if($this->level->getChunk($x >> 4, $z >> 4) == null){
+		if($this->level->getChunk((int) $x >> 4, (int) $z >> 4) == null){
 			return;
 		}
 		$decay = $this->getFlowDecay($x, $y, $z, $x, $y, $z);

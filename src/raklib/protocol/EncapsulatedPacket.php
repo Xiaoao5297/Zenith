@@ -108,7 +108,7 @@ class EncapsulatedPacket
 
     public function getTotalLength()
     {
-        return 3 + \strlen($this->buffer) + ($this->messageIndex !== \null ? 3 : 0) + ($this->orderIndex !== \null ? 4 : 0) + ($this->hasSplit ? 10 : 0);
+        return 3 + \strlen((string) $this->buffer) + ($this->messageIndex !== \null ? 3 : 0) + ($this->orderIndex !== \null ? 4 : 0) + ($this->hasSplit ? 10 : 0);
     }
 
     /**
@@ -120,7 +120,7 @@ class EncapsulatedPacket
     {
         return
             \chr(($this->reliability << 5) | ($this->hasSplit ? 0b00010000 : 0)) .
-            ($internal ? \pack("N", \strlen($this->buffer)) . \pack("N", $this->identifierACK) : \pack("n", \strlen($this->buffer) << 3)) .
+            ($internal ? \pack("N", \strlen((string) $this->buffer)) . \pack("N", $this->identifierACK) : \pack("n", \strlen((string) $this->buffer) << 3)) .
             ($this->reliability > 0 ?
                 (($this->reliability >= 2 and $this->reliability !== 5) ? \substr(\pack("V", $this->messageIndex), 0, -1) : "") .
                 (($this->reliability <= 4 and $this->reliability !== 2) ? \substr(\pack("V", $this->orderIndex), 0, -1) . \chr($this->orderChannel) : "")

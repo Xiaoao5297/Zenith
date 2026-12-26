@@ -67,8 +67,8 @@ abstract class MapGenStructure extends MapGenBase{
 	public function generateStructure(World $world, JavaRandom $random, $chunkX, $chunkZ){
 		$this->world = $world;
 
-		$k = $chunkX << 4;
-		$l = $chunkZ << 4;
+		$k = (int) $chunkX << 4;
+		$l = (int) $chunkZ << 4;
 		$box = new BoundingBox($k, 0, $l, $k + 15, 127, $l + 15);
 
 		$flag = false;

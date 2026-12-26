@@ -196,7 +196,7 @@ class NBT{
 	}
 
 	public static function parseJSON($data, &$offset = 0){
-		$len = strlen($data);
+		$len = strlen((string) $data);
 		for(; $offset < $len; ++$offset){
 			$c = $data[$offset];
 			if($c === "{"){
@@ -212,7 +212,7 @@ class NBT{
 	}
 
 	private static function parseList($str, &$offset = 0){
-		$len = strlen($str);
+		$len = strlen((string) $str);
 
 
 		$key = 0;
@@ -273,7 +273,7 @@ class NBT{
 	}
 
 	private static function parseCompound($str, &$offset = 0){
-		$len = strlen($str);
+		$len = strlen((string) $str);
 
 		$data = [];
 
@@ -333,7 +333,7 @@ class NBT{
 		$type = null;
 		$inQuotes = false;
 
-		$len = strlen($data);
+		$len = strlen((string) $data);
 		for(; $offset < $len; ++$offset){
 			$c = $data[$offset];
 
@@ -376,7 +376,7 @@ class NBT{
 			throw new \Exception("Syntax error: invalid empty value at offset $offset");
 		}
 
-		if($type === null and strlen($value) > 0){
+		if($type === null and strlen((string) $value) > 0){
 			$value = trim($value);
 			$last = strtolower(substr($value, -1));
 			$part = substr($value, 0, -1);
@@ -427,7 +427,7 @@ class NBT{
 	private static function readKey($data, &$offset){
 		$key = "";
 
-		$len = strlen($data);
+		$len = strlen((string) $data);
 		for(; $offset < $len; ++$offset){
 			$c = $data[$offset];
 
@@ -501,7 +501,7 @@ class NBT{
 		$this->strictDiskRead = true;
 		try{
 			$this->read($buffer);
-			if($this->offset !== strlen($buffer)){
+			if($this->offset !== strlen((string) $buffer)){
 				throw new \UnexpectedValueException("Unexpected bytes after the NBT root");
 			}
 		}finally{
@@ -519,7 +519,7 @@ class NBT{
 			throw new \InvalidArgumentException("Compressed NBT requires a positive byte budget");
 		}
 		$decoded = is_string($buffer) && $buffer !== "" ? @zlib_decode($buffer, $maxBytes) : false;
-		if($decoded === false or $decoded === "" or strlen($decoded) > $maxBytes){
+		if($decoded === false or $decoded === "" or strlen((string) $decoded) > $maxBytes){
 			throw new \UnexpectedValueException("Invalid compressed NBT or decompressed size exceeds $maxBytes bytes");
 		}
 		return $decoded;
@@ -532,7 +532,7 @@ class NBT{
 		}
 		$inputLimit = $maxBytes + 65536;
 		$buffer = @file_get_contents($path, false, null, 0, $inputLimit + 1);
-		if(!is_string($buffer) or strlen($buffer) > $inputLimit){
+		if(!is_string($buffer) or strlen((string) $buffer) > $inputLimit){
 			throw new \UnexpectedValueException("Cannot read $path within the $inputLimit byte compressed NBT budget");
 		}
 		$this->readCompressed($buffer, ZLIB_ENCODING_GZIP, $maxBytes);
@@ -561,7 +561,7 @@ class NBT{
 
 	public function writeCompressed($compression = ZLIB_ENCODING_GZIP, $level = 7, ?int $maxBytes = null){
 		if(($write = $this->write()) !== false){
-			if($maxBytes !== null and strlen($write) > $maxBytes){
+			if($maxBytes !== null and strlen((string) $write) > $maxBytes){
 				throw new \UnexpectedValueException("NBT exceeds the $maxBytes byte storage budget; previous file not replaced");
 			}
 			return zlib_encode($write, $compression, $level);

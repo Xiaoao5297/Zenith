@@ -46,8 +46,8 @@ class SwampBiome extends BaseBiome{
 		$noise = $this->swampNoise->getValue($x * 0.25, $z * 0.25);
 
 		if($noise > 0.0){
-			$chunkX = $x & 15;
-			$chunkZ = $z & 15;
+			$chunkX = (int) $x & 15;
+			$chunkZ = (int) $z & 15;
 
 			for($y = 127; $y > 0; $y--){
 				$id = $chunk->getBlockId($chunkX, $y, $chunkZ);

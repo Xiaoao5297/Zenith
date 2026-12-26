@@ -35,11 +35,11 @@ class GenLayerVoronoiZoom extends GenLayer{
 		$x -= 2;
 		$z -= 2;
 
-		$i = $x >> 2;
-		$j = $z >> 2;
+		$i = (int) $x >> 2;
+		$j = (int) $z >> 2;
 		// Cover the leading offset and the entire request, plus the far corner.
-		$k = ((($x & 3) + $width + 3) >> 2) + 1;
-		$m = ((($z & 3) + $depth + 3) >> 2) + 1;
+		$k = (((int) (((int) $x & 3) + $width + 3)) >> 2) + 1;
+		$m = (((int) (((int) $z & 3) + $depth + 3)) >> 2) + 1;
 
 		$parentInts = $this->parent->getInts($i, $j, $k, $m);
 
@@ -47,19 +47,19 @@ class GenLayerVoronoiZoom extends GenLayer{
 
 		for($k1 = 0; $k1 < $m - 1; $k1++){
 			for($l1 = 0; $l1 < $k - 1; $l1++){
-				$this->initChunkSeed(($l1 + $i) << 2, ($k1 + $j) << 2);
+				$this->initChunkSeed(((int) ($l1 + $i)) << 2, ((int) ($k1 + $j)) << 2);
 				$d1 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6;
 				$d2 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6;
 
-				$this->initChunkSeed(($l1 + $i + 1) << 2, ($k1 + $j) << 2);
+				$this->initChunkSeed(((int) ($l1 + $i + 1)) << 2, ((int) ($k1 + $j)) << 2);
 				$d3 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6 + 4.0;
 				$d4 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6;
 
-				$this->initChunkSeed(($l1 + $i) << 2, ($k1 + $j + 1) << 2);
+				$this->initChunkSeed(((int) ($l1 + $i)) << 2, ((int) ($k1 + $j + 1)) << 2);
 				$d5 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6;
 				$d6 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6 + 4.0;
 
-				$this->initChunkSeed(($l1 + $i + 1) << 2, ($k1 + $j + 1) << 2);
+				$this->initChunkSeed(((int) ($l1 + $i + 1)) << 2, ((int) ($k1 + $j + 1)) << 2);
 				$d7 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6 + 4.0;
 				$d8 = ($this->nextInt(1024) / 1024.0 - 0.5) * 3.6 + 4.0;
 
@@ -69,11 +69,11 @@ class GenLayerVoronoiZoom extends GenLayer{
 				$i2 = $parentInts[$l1 + ($k1 + 0) * $k] & 255;
 
 				for($i3 = 0; $i3 < 4; $i3++){
-					$absZ = (($k1 + $j) << 2) + $i3;
+					$absZ = (((int) ($k1 + $j)) << 2) + $i3;
 					$outZ = $absZ - $z;
 
 					for($k3 = 0; $k3 < 4; $k3++){
-						$absX = (($l1 + $i) << 2) + $k3;
+						$absX = (((int) ($l1 + $i)) << 2) + $k3;
 						$outX = $absX - $x;
 
 						if($outX >= 0 && $outX < $width && $outZ >= 0 && $outZ < $depth){

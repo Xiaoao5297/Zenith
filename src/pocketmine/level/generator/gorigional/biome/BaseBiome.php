@@ -512,8 +512,8 @@ class BaseBiome implements Biome{
 		$air = Block::AIR;
 		$bedrock = Block::BEDROCK;
 
-		$chunkX = $x & 15;
-		$chunkZ = $z & 15;
+		$chunkX = (int) $x & 15;
+		$chunkZ = (int) $z & 15;
 
 		$depth = (int) ($noiseVal / 3.0 + 3.0 + $r->nextDouble() * 0.25);
 

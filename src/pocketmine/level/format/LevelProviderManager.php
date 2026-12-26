@@ -60,7 +60,7 @@ abstract class LevelProviderManager{
 	}
 
 	public static function getProviderByName($name){
-		$name = trim(strtolower($name));
+		$name = trim(strtolower((string) $name));
 
 		return isset(self::$providers[$name]) ? self::$providers[$name] : null;
 	}

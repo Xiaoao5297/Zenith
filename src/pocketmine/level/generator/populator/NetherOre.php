@@ -13,9 +13,9 @@ class NetherOre extends Populator{
 		foreach($this->oreTypes as $type){
 			$ore = new ObjectOre($random, $type);
 			for($i = 0; $i < $ore->type->clusterCount; ++$i){
-				$x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
+				$x = $random->nextRange((int) $chunkX << 4, ((int) $chunkX << 4) + 15);
 				$y = $random->nextRange($ore->type->minHeight, $ore->type->maxHeight);
-				$z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
+				$z = $random->nextRange((int) $chunkZ << 4, ((int) $chunkZ << 4) + 15);
 				if($ore->canPlaceObject($level, $x, $y, $z)){
 					$ore->placeObject($level, $x, $y, $z);
 				}

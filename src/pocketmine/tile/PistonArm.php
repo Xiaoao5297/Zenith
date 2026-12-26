@@ -193,7 +193,7 @@ class PistonArm extends Spawnable{
 			return;
 		}
 
-		$chunk = $this->level->getChunk($target->x >> 4, $target->z >> 4, true);
+		$chunk = $this->level->getChunk((int) $target->x >> 4, (int) $target->z >> 4, true);
 		if($chunk !== null){
 			//Zenith 适配：id 是 StringTag，直接当数组键会触发 Illegal offset type，先转字符串。
 			Tile::createTile((string) $nbt["id"], $chunk, $nbt);

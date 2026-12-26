@@ -35,7 +35,7 @@ class StrongholdStart extends StructureStart{
 		parent::__construct($chunkX, $chunkZ);
 		StrongholdPieces::reset();
 
-		$start = new StrongholdStairs2(0, $rnd, ($chunkX << 4) + 2, ($chunkZ << 4) + 2);
+		$start = new StrongholdStairs2(0, $rnd, ((int) $chunkX << 4) + 2, ((int) $chunkZ << 4) + 2);
 		$this->startPiece = $start;
 		$this->components[] = $start;
 		StrongholdPieces::setStartBox($start->getBoundingBox(), $start);

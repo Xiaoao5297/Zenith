@@ -23,9 +23,9 @@ class Stronghold{
 	public function placeStrongholdAtCandidate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random) : array{
 		$this->level = $level;
 		$direction = $random->nextBoundedInt(4);
-		$originX = ($chunkX << 4) + 2;
+		$originX = ((int) $chunkX << 4) + 2;
 		$originY = 24 + $random->nextBoundedInt(17);
-		$originZ = ($chunkZ << 4) + 2;
+		$originZ = ((int) $chunkZ << 4) + 2;
 
 		$startStairs = $this->placeStartStairs($originX, $originY, $originZ, $direction);
 		list($startExitX, $startExitZ) = $this->localToWorld($startStairs["x"], $startStairs["z"], $direction, 5, 5, 2, 4);
@@ -576,9 +576,9 @@ class Stronghold{
 			return;
 		}
 
-		$chunk = $this->level->getChunk($wx >> 4, $wz >> 4);
+		$chunk = $this->level->getChunk((int) $wx >> 4, (int) $wz >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($wx & 0x0f, $wy & 0x7f, $wz & 0x0f, $marker);
+			$chunk->setBlockExtraData((int) $wx & 0x0f, (int) $wy & 0x7f, (int) $wz & 0x0f, $marker);
 		}
 	}
 

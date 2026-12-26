@@ -52,12 +52,12 @@ class BinaryStream extends \stdClass{
 
 	public function get($len){
 		if($len < 0){
-			$this->offset = strlen($this->buffer) - 1;
+			$this->offset = strlen((string) $this->buffer) - 1;
 			return "";
 		}elseif($len === true){
-			return substr($this->buffer, $this->offset);
+			return substr((string) $this->buffer, $this->offset);
 		}
-		return $len === 1 ? $this->buffer[$this->offset++] : substr($this->buffer, ($this->offset += $len) - $len, $len);
+		return $len === 1 ? $this->buffer[$this->offset++] : substr((string) $this->buffer, ($this->offset += $len) - $len, $len);
 	}
 
 	public function put($str){
@@ -170,7 +170,7 @@ class BinaryStream extends \stdClass{
 
 	public function putDataArray(array $data = []){
 		foreach($data as $v){
-			$this->putTriad(strlen($v));
+			$this->putTriad(strlen((string) $v));
 			$this->put($v);
 		}
 	}
@@ -220,9 +220,9 @@ class BinaryStream extends \stdClass{
 		$this->putShort($item->getDamage() === null ? -1 : $item->getDamage());
 		$nbt = $item->getCompoundTag();
 		if($legacy013){
-			$this->putShort(strlen($nbt));
+			$this->putShort(strlen((string) $nbt));
 		}else{
-			$this->putLShort(strlen($nbt));
+			$this->putLShort(strlen((string) $nbt));
 		}
 		$this->put($nbt);
 
@@ -233,7 +233,7 @@ class BinaryStream extends \stdClass{
 	}
 
 	public function putString($v){
-		$this->putShort(strlen($v));
+		$this->putShort(strlen((string) $v));
 		$this->put($v);
 	}
 

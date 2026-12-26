@@ -85,7 +85,7 @@ class Cauldron extends Solid{
 			}
 		}
 		
-		$chunk = $this->getLevel()->getChunk($this->x >> 4, $this->z >> 4);
+		$chunk = $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4);
 		$tile = Tile::createTile("Cauldron", $chunk, $nbt);//
 		$this->getLevel()->setBlock($block, $this, true, true);
 		return true;

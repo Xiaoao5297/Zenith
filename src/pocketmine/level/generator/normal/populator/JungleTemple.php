@@ -94,8 +94,8 @@ class JungleTemple extends Populator{
 		$random = new Random(0);
 		$random->setSeed($seed ^ Level::chunkHash($chunkX, $chunkZ));
 		return [
-			"x" => ($chunkX << 4) + $random->nextBoundedInt(15),
-			"z" => ($chunkZ << 4) + $random->nextBoundedInt(15),
+			"x" => ((int) $chunkX << 4) + $random->nextBoundedInt(15),
+			"z" => ((int) $chunkZ << 4) + $random->nextBoundedInt(15),
 		];
 	}
 
@@ -119,10 +119,10 @@ class JungleTemple extends Populator{
 
 	public static function getJungleTempleFootprintChunksFromOrigin(int $originX, int $originZ) : array{
 		$chunks = [];
-		$minChunkX = $originX >> 4;
-		$maxChunkX = ($originX + \pocketmine\level\generator\normal\object\JungleTemple::WIDTH_X - 1) >> 4;
-		$minChunkZ = $originZ >> 4;
-		$maxChunkZ = ($originZ + \pocketmine\level\generator\normal\object\JungleTemple::WIDTH_Z - 1) >> 4;
+		$minChunkX = (int) $originX >> 4;
+		$maxChunkX = ((int) ($originX + \pocketmine\level\generator\normal\object\JungleTemple::WIDTH_X - 1)) >> 4;
+		$minChunkZ = (int) $originZ >> 4;
+		$maxChunkZ = ((int) ($originZ + \pocketmine\level\generator\normal\object\JungleTemple::WIDTH_Z - 1)) >> 4;
 		for($chunkX = $minChunkX; $chunkX <= $maxChunkX; ++$chunkX){
 			for($chunkZ = $minChunkZ; $chunkZ <= $maxChunkZ; ++$chunkZ){
 				$chunks[] = ["chunkX" => $chunkX, "chunkZ" => $chunkZ];
@@ -140,8 +140,8 @@ class JungleTemple extends Populator{
 		return [
 			"chunkX" => $chunkX,
 			"chunkZ" => $chunkZ,
-			"centerX" => ($chunkX << 4) + 8,
-			"centerZ" => ($chunkZ << 4) + 8,
+			"centerX" => ((int) $chunkX << 4) + 8,
+			"centerZ" => ((int) $chunkZ << 4) + 8,
 		];
 	}
 

@@ -424,6 +424,6 @@ class LevelDB extends BaseLevelProvider{
 			}
 		}
 
-		return ord($chunkVersionRaw);
+		return ord((string) $chunkVersionRaw);
 	}
 }

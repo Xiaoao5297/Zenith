@@ -115,8 +115,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @return int 0-15
 	 */
 	public function getBlockLightAt($x, $y, $z){
-		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
-			return $chunk->getBlockLight($x & 0x0f, (int) $y, $z & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4)) !== null){
+			return $chunk->getBlockLight(((int) $x & 0x0f), (int) $y, ((int) $z & 0x0f));
 		}
 		return 0;
 	}
@@ -130,8 +130,8 @@ class SimpleChunkManager implements ChunkManager{
 	 * @param int $level 0-15
 	 */
 	public function setBlockLightAt($x, $y, $z, $level){
-		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4)) !== null){
-			$chunk->setBlockLight($x & 0x0f, (int) $y, $z & 0x0f, $level & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4)) !== null){
+			$chunk->setBlockLight(((int) $x & 0x0f), (int) $y, ((int) $z & 0x0f), ((int) $level & 0x0f));
 		}
 	}
 
@@ -146,6 +146,10 @@ class SimpleChunkManager implements ChunkManager{
 		if($y < 0 or $y >= 128){
 			return;
 		}
+
+		$x = (int) $x;
+		$y = (int) $y;
+		$z = (int) $z;
 		$lightPropagationQueue = new \SplQueue();
 		$lightRemovalQueue = new \SplQueue();
 		$visited = [];

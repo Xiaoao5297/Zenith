@@ -226,9 +226,9 @@ abstract class PmVillagePiece extends PopulatorObject{
 			return;
 		}
 
-		$chunk = $this->level->getChunk($wx >> 4, $wz >> 4);
+		$chunk = $this->level->getChunk((int) $wx >> 4, (int) $wz >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($wx & 0x0f, $wy & 0x7f, $wz & 0x0f, self::NATURAL_VILLAGE_LADDER_MARKER);
+			$chunk->setBlockExtraData((int) $wx & 0x0f, (int) $wy & 0x7f, (int) $wz & 0x0f, self::NATURAL_VILLAGE_LADDER_MARKER);
 		}
 	}
 
@@ -305,9 +305,9 @@ abstract class PmVillagePiece extends PopulatorObject{
 			$this->level->setBlockExtraDataAt($wx, $this->y + $dy, $wz, VillageSmithyChestLoot::CHEST_MARKER_ID, VillageSmithyChestLoot::CHEST_MARKER_DATA);
 			return;
 		}
-		$chunk = $this->level->getChunk($wx >> 4, $wz >> 4);
+		$chunk = $this->level->getChunk((int) $wx >> 4, (int) $wz >> 4);
 		if($chunk !== null){
-			$chunk->setBlockExtraData($wx & 0x0f, ($this->y + $dy) & 0x7f, $wz & 0x0f, VillageSmithyChestLoot::CHEST_MARKER);
+			$chunk->setBlockExtraData((int) $wx & 0x0f, (int) ($this->y + $dy) & 0x7f, (int) $wz & 0x0f, VillageSmithyChestLoot::CHEST_MARKER);
 		}
 	}
 
@@ -394,8 +394,8 @@ abstract class PmVillagePiece extends PopulatorObject{
 			return;
 		}
 
-		$baseX = $cx << 4;
-		$baseZ = $cz << 4;
+		$baseX = (int) $cx << 4;
+		$baseZ = (int) $cz << 4;
 		for($dx = 0; $dx < 16; ++$dx){
 			for($dz = 0; $dz < 16; ++$dz){
 				$wx = $baseX + $dx;

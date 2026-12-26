@@ -48,7 +48,7 @@ class FullChunkDataPacket extends DataPacket{
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
         $this->buffer .= \pack("N", $this->chunkX);
         $this->buffer .= \pack("N", $this->chunkZ);
-		$this->buffer .= \pack("N", \strlen($this->data));
+		$this->buffer .= \pack("N", \strlen((string) $this->data));
 		$this->buffer .= $this->data;
 	}
 

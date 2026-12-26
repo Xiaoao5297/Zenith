@@ -17,7 +17,7 @@ class BatchPacket extends DataPacket{
 
 	public function encode(){
 		$this->reset();
-		$this->putInt(strlen($this->payload));
+		$this->putInt(strlen((string) $this->payload));
 		$this->put($this->payload);
 	}
 

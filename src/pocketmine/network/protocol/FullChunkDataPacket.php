@@ -25,7 +25,7 @@ class FullChunkDataPacket extends DataPacket{
         $this->putInt($this->chunkX);
         $this->putInt($this->chunkZ);
         $this->putByte($this->order);
-		$this->putInt(strlen($this->data));
+		$this->putInt(strlen((string) $this->data));
 		$this->put($this->data);
 	}
 

@@ -173,7 +173,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 			}catch(\Throwable $e){
 				$logger = $this->server->getLogger();
 				if(\pocketmine\DEBUG > 1 and isset($pk)){
-					$details = $pk instanceof LoginPacketV84 ? " (" . strlen($packet->buffer) . " bytes)" : " 0x" . bin2hex($packet->buffer);
+					$details = $pk instanceof LoginPacketV84 ? " (" . strlen((string) $packet->buffer) . " bytes)" : " 0x" . bin2hex((string) $packet->buffer);
 					$logger->debug("Exception in packet " . get_class($pk) . $details);
 				}
 				$logger->logException($e);
@@ -246,7 +246,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 			if(!$immediate and !$needACK and $packet::NETWORK_ID !== ProtocolInfo::BATCH_PACKET
 				and !($packet instanceof BatchPacketV11 and $packet::NETWORK_ID === InfoV11::BATCH_PACKET)
 				and Network::$BATCH_THRESHOLD >= 0
-				and strlen($packet->buffer) >= Network::$BATCH_THRESHOLD){
+				and strlen((string) $packet->buffer) >= Network::$BATCH_THRESHOLD){
 				$this->server->batchPackets([$player], [$packet], true);
 				return null;
 			}
@@ -272,6 +272,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 	}
 
 	private function getPacket($buffer, Player $player = null){
+		$buffer = (string) $buffer;
 		if($buffer === ""){
 			return null;
 		}

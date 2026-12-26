@@ -31,7 +31,7 @@ final class RCONConnection{
 		}
 
 		while(true){
-			$remaining = ($this->bodySize ?? 4) - strlen($this->input);
+			$remaining = ($this->bodySize ?? 4) - strlen((string) $this->input);
 			$data = @socket_read($this->socket, $remaining, PHP_BINARY_READ);
 			if($data === false){
 				return $this->isRetryable() ? null : false;
@@ -43,7 +43,7 @@ final class RCONConnection{
 				$this->readDeadline = $now + self::FRAME_TIMEOUT;
 			}
 			$this->input .= $data;
-			if(strlen($data) !== $remaining){
+			if(strlen((string) $data) !== $remaining){
 				return null;
 			}
 
@@ -68,7 +68,7 @@ final class RCONConnection{
 	}
 
 	public function queuePacket(int $requestID, int $packetType, string $payload, float $now) : bool{
-		$size = strlen($payload) + self::MIN_SIZE;
+		$size = strlen((string) $payload) + self::MIN_SIZE;
 		if($this->output !== "" or $size > self::MAX_RESPONSE_SIZE){
 			return false;
 		}

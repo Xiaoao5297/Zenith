@@ -400,15 +400,15 @@ class Level implements ChunkManager, Metadatable{
 	 * @return string
 	 */
 	public static function chunkHash($x, $z){
-		return PHP_INT_SIZE === 8 ? (($x & 0xFFFFFFFF) << 32) | ($z & 0xFFFFFFFF) : $x . ":" . $z;
+		return PHP_INT_SIZE === 8 ? ((((int) $x & 0xFFFFFFFF) << 32) | ((int) $z & 0xFFFFFFFF)) : $x . ":" . $z;
 	}
 
 	public static function blockHash($x, $y, $z){
-		return PHP_INT_SIZE === 8 ? (($x & 0xFFFFFFF) << 35) | (($y & 0x7f) << 28) | ($z & 0xFFFFFFF) : $x . ":" . $y . ":" . $z;
+		return PHP_INT_SIZE === 8 ? ((((int) $x & 0xFFFFFFF) << 35) | (((int) $y & 0x7f) << 28) | ((int) $z & 0xFFFFFFF)) : $x . ":" . $y . ":" . $z;
 	}
 
 	public static function chunkBlockHash($x, $y, $z){
-		return ($x << 11) | ($z << 7) | $y;
+		return ((int) $x << 11) | ((int) $z << 7) | (int) $y;
 	}
 
 	public static function getBlockXYZ($hash, &$x, &$y, &$z){
@@ -1033,9 +1033,9 @@ class Level implements ChunkManager, Metadatable{
 		$pk->x = $x + 0.5;
 		$pk->y = $y + 0.5;
 		$pk->z = $z + 0.5;
-		$pk->data = ($data << 8) | $id;
+		$pk->data = ((int) $data << 8) | (int) $id;
 
-		Server::broadcastPacket($targets === null ? $this->getChunkPlayers($x >> 4, $z >> 4) : $targets, $pk);
+		Server::broadcastPacket($targets === null ? $this->getChunkPlayers((int) $x >> 4, (int) $z >> 4) : $targets, $pk);
 	}
 
 	/**
@@ -1957,10 +1957,10 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int bitmap, (id << 4) | data
 	 */
 	public function getFullBlock($x, $y, $z){
-		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk($x >> 4, $z >> 4, false)) === null){
+		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, false)) === null){
 			return 0;
 		}
-		return $chunk->getFullBlock($x & 0x0f, (int) $y, $z & 0x0f);
+		return $chunk->getFullBlock((int) $x & 0x0f, (int) $y, (int) $z & 0x0f);
 	}
 
 	/**
@@ -2009,8 +2009,8 @@ class Level implements ChunkManager, Metadatable{
 			return $block;
 		}
 		$validY = $y >= 0 && $y < 128;
-		if($validY and isset($this->chunks[$chunkIndex = Level::chunkHash($x >> 4, $z >> 4)])){
-			$fullState = $this->chunks[$chunkIndex]->getFullBlock($x & 0x0f, $y & 0x7f, $z & 0x0f);
+		if($validY and isset($this->chunks[$chunkIndex = Level::chunkHash((int) $x >> 4, (int) $z >> 4)])){
+			$fullState = $this->chunks[$chunkIndex]->getFullBlock((int) $x & 0x0f, (int) $y & 0x7f, (int) $z & 0x0f);
 		}else{
 			$fullState = 0;
 		}
@@ -2045,6 +2045,10 @@ class Level implements ChunkManager, Metadatable{
 		if($y < 0 or $y >= 128){
 			return;
 		}
+
+		$x = (int) $x;
+		$y = (int) $y;
+		$z = (int) $z;
 
 		$chunk = $this->getChunk($x >> 4, $z >> 4, false);
 		if(!($chunk instanceof FullChunk)){
@@ -2112,6 +2116,10 @@ class Level implements ChunkManager, Metadatable{
 		if($y < 0 or $y >= 128){
 			return;
 		}
+
+		$x = (int) $x;
+		$y = (int) $y;
+		$z = (int) $z;
 		$lightPropagationQueue = new \SplQueue();
 		$lightRemovalQueue = new \SplQueue();
 		$visited = [];
@@ -2907,10 +2915,10 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int 16-bit
 	 */
 	public function getBlockExtraDataAt($x, $y, $z){
-		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) === null){
+		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) === null){
 			return 0;
 		}
-		return $chunk->getBlockExtraData($x & 0x0f, (int) $y, $z & 0x0f);
+		return $chunk->getBlockExtraData((int) $x & 0x0f, (int) $y, (int) $z & 0x0f);
 	}
 
 	/**
@@ -2923,12 +2931,12 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $data
 	 */
 	public function setBlockExtraDataAt($x, $y, $z, $id, $data){
-		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) === null){
+		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) === null){
 			return;
 		}
-		$chunk->setBlockExtraData($x & 0x0f, (int) $y, $z & 0x0f, ($data << 8) | $id);
+		$chunk->setBlockExtraData((int) $x & 0x0f, (int) $y, (int) $z & 0x0f, ((int) $data << 8) | (int) $id);
 
-		$this->sendBlockExtraData($x, $y, $z, $id, $data);
+		$this->sendBlockExtraData((int) $x, (int) $y, (int) $z, (int) $id, (int) $data);
 	}
 
 	/**
@@ -2983,10 +2991,10 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int 0-15
 	 */
 	public function getBlockSkyLightAt($x, $y, $z){
-		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) === null){
+		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) === null){
 			return 0;
 		}
-		return $chunk->getBlockSkyLight($x & 0x0f, (int) $y, $z & 0x0f);
+		return $chunk->getBlockSkyLight((int) $x & 0x0f, (int) $y, (int) $z & 0x0f);
 	}
 
 	/**
@@ -2998,8 +3006,8 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $level 0-15
 	 */
 	public function setBlockSkyLightAt($x, $y, $z, $level){
-		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) !== null){
-			$chunk->setBlockSkyLight($x & 0x0f, (int) $y, $z & 0x0f, $level & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) !== null){
+			$chunk->setBlockSkyLight((int) $x & 0x0f, (int) $y, (int) $z & 0x0f, (int) $level & 0x0f);
 		}
 	}
 
@@ -3013,10 +3021,10 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int 0-15
 	 */
 	public function getBlockLightAt($x, $y, $z){
-		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) === null){
+		if($y < 0 or $y >= 128 or ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) === null){
 			return 0;
 		}
-		return $chunk->getBlockLight($x & 0x0f, (int) $y, $z & 0x0f);
+		return $chunk->getBlockLight((int) $x & 0x0f, (int) $y, (int) $z & 0x0f);
 	}
 
 	/**
@@ -3028,8 +3036,8 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $level 0-15
 	 */
 	public function setBlockLightAt($x, $y, $z, $level){
-		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk($x >> 4, $z >> 4, true)) !== null){
-			$chunk->setBlockLight($x & 0x0f, (int) $y, $z & 0x0f, $level & 0x0f);
+		if($y >= 0 and $y < 128 and ($chunk = $this->getChunk((int) $x >> 4, (int) $z >> 4, true)) !== null){
+			$chunk->setBlockLight((int) $x & 0x0f, (int) $y, (int) $z & 0x0f, (int) $level & 0x0f);
 		}
 	}
 
@@ -3040,7 +3048,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int
 	 */
 	public function getBiomeId($x, $z){
-		return $this->getChunk($x >> 4, $z >> 4, true)->getBiomeId($x & 0x0f, $z & 0x0f);
+		return $this->getChunk((int) $x >> 4, (int) $z >> 4, true)->getBiomeId((int) $x & 0x0f, (int) $z & 0x0f);
 	}
 
 	/**
@@ -3050,7 +3058,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int[]
 	 */
 	public function getBiomeColor($x, $z){
-		return $this->getChunk($x >> 4, $z >> 4, true)->getBiomeColor($x & 0x0f, $z & 0x0f);
+		return $this->getChunk((int) $x >> 4, (int) $z >> 4, true)->getBiomeColor((int) $x & 0x0f, (int) $z & 0x0f);
 	}
 
 	/**
@@ -3060,7 +3068,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int
 	 */
 	public function getHeightMap($x, $z){
-		return $this->getChunk($x >> 4, $z >> 4, true)->getHeightMap($x & 0x0f, $z & 0x0f);
+		return $this->getChunk((int) $x >> 4, (int) $z >> 4, true)->getHeightMap((int) $x & 0x0f, (int) $z & 0x0f);
 	}
 
 	/**
@@ -3069,7 +3077,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $biomeId
 	 */
 	public function setBiomeId($x, $z, $biomeId){
-		$this->getChunk($x >> 4, $z >> 4, true)->setBiomeId($x & 0x0f, $z & 0x0f, $biomeId);
+		$this->getChunk((int) $x >> 4, (int) $z >> 4, true)->setBiomeId((int) $x & 0x0f, (int) $z & 0x0f, $biomeId);
 	}
 
 	/**
@@ -3080,7 +3088,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $B
 	 */
 	public function setBiomeColor($x, $z, $R, $G, $B){
-		$this->getChunk($x >> 4, $z >> 4, true)->setBiomeColor($x & 0x0f, $z & 0x0f, $R, $G, $B);
+		$this->getChunk((int) $x >> 4, (int) $z >> 4, true)->setBiomeColor((int) $x & 0x0f, (int) $z & 0x0f, $R, $G, $B);
 	}
 
 	/**
@@ -3089,7 +3097,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @param int $value
 	 */
 	public function setHeightMap($x, $z, $value){
-		$this->getChunk($x >> 4, $z >> 4, true)->setHeightMap($x & 0x0f, $z & 0x0f, $value);
+		$this->getChunk((int) $x >> 4, (int) $z >> 4, true)->setHeightMap((int) $x & 0x0f, (int) $z & 0x0f, $value);
 	}
 
 	/**
@@ -3763,7 +3771,7 @@ class Level implements ChunkManager, Metadatable{
 	 * @return int 0-127
 	 */
 	public function getHighestBlockAt($x, $z){
-		return $this->getChunk($x >> 4, $z >> 4, true)->getHighestBlockAt($x & 0x0f, $z & 0x0f);
+		return $this->getChunk((int) $x >> 4, (int) $z >> 4, true)->getHighestBlockAt((int) $x & 0x0f, (int) $z & 0x0f);
 	}
 
 	public function canBlockSeeSky(Vector3 $pos){

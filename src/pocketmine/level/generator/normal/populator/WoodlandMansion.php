@@ -116,7 +116,7 @@ class WoodlandMansion extends Populator{
 		$random = new Random(0);
 		$random->setSeed($seed ^ self::chunkHash($chunkX, $chunkZ));
 		$pieces = WoodlandMansionObject::generatePieces(
-			[($chunkX << 4) + 8, 64, ($chunkZ << 4) + 8],
+			[((int) $chunkX << 4) + 8, 64, ((int) $chunkZ << 4) + 8],
 			WoodlandMansionObject::ROTATE_NONE,
 			$random
 		);
@@ -226,8 +226,8 @@ class WoodlandMansion extends Populator{
 	}
 
 	public static function getMansionOrigin(ChunkManager $level, int $chunkX, int $chunkZ){
-		$startX = ($chunkX << 4) + 8;
-		$startZ = ($chunkZ << 4) + 8;
+		$startX = ((int) $chunkX << 4) + 8;
+		$startZ = ((int) $chunkZ << 4) + 8;
 		$minY = 127;
 		for($dx = 0; $dx < 5; ++$dx){
 			for($dz = 0; $dz < 5; ++$dz){

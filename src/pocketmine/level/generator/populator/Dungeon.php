@@ -47,8 +47,8 @@ class Dungeon extends Populator{
 			Block::init();
 		}
 
-		$sourceX = $chunkX << 4;
-		$sourceZ = $chunkZ << 4;
+		$sourceX = (int) $chunkX << 4;
+		$sourceZ = (int) $chunkZ << 4;
 
 		for($attempt = 0; $attempt < 8; ++$attempt){
 			$x = $sourceX + $random->nextBoundedInt(16) + 8;

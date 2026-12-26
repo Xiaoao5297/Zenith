@@ -32,7 +32,7 @@ class MineshaftStart extends StructureStart{
 	public function __construct(World $world, JavaRandom $rand, $chunkX, $chunkZ){
 		parent::__construct($chunkX, $chunkZ);
 
-		$room = new MineshaftRoom(0, $rand, ($chunkX << 4) + 2, ($chunkZ << 4) + 2);
+		$room = new MineshaftRoom(0, $rand, ((int) $chunkX << 4) + 2, ((int) $chunkZ << 4) + 2);
 		$this->components[] = $room;
 		$room->buildComponent($room, $this->components, $rand);
 

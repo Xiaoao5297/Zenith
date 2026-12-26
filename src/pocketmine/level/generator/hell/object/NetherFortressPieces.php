@@ -352,9 +352,9 @@ abstract class PmNetherBridgePiece{
 			return;
 		}
 
-		$chunk = $level->getChunk($worldX >> 4, $worldZ >> 4);
+		$chunk = $level->getChunk((int) $worldX >> 4, (int) $worldZ >> 4);
 		if($chunk !== null && method_exists($chunk, "setBlockExtraData")){
-			$chunk->setBlockExtraData($worldX & 0x0f, $worldY & 0x7f, $worldZ & 0x0f, NetherFortressLoot::CHEST_MARKER);
+			$chunk->setBlockExtraData((int) $worldX & 0x0f, (int) $worldY & 0x7f, (int) $worldZ & 0x0f, NetherFortressLoot::CHEST_MARKER);
 		}
 	}
 
@@ -459,7 +459,7 @@ abstract class PmNetherBridgePiece{
 				return;
 			}
 
-			$chunk = $level->getChunk($worldX >> 4, $worldZ >> 4, true);
+			$chunk = $level->getChunk((int) $worldX >> 4, (int) $worldZ >> 4, true);
 			if($chunk !== null){
 				$tile = Tile::createTile(Tile::MOB_SPAWNER, $chunk, new CompoundTag("", [
 					new StringTag("id", Tile::MOB_SPAWNER),
@@ -522,7 +522,7 @@ class PmNetherFortressStart{
 		$r2 = $this->random->nextInt();
 		$this->random->setSeed(($chunkX * $r1) ^ ($chunkZ * $r2) ^ $level->getSeed());
 
-		$start = new PmNetherStartPiece($this->random, ($chunkX << 4) + 2, ($chunkZ << 4) + 2);
+		$start = new PmNetherStartPiece($this->random, ((int) $chunkX << 4) + 2, ((int) $chunkZ << 4) + 2);
 		$this->pieces[] = $start;
 		$start->addChildren($start, $this->pieces, $this->random);
 
@@ -546,7 +546,7 @@ class PmNetherFortressStart{
 	}
 
 	public function intersectsChunk(int $chunkX, int $chunkZ) : bool{
-		return $this->boundingBox instanceof PmNetherBoundingBox && $this->boundingBox->intersectsChunk($chunkX << 4, $chunkZ << 4, ($chunkX << 4) + 15, ($chunkZ << 4) + 15);
+		return $this->boundingBox instanceof PmNetherBoundingBox && $this->boundingBox->intersectsChunk((int) $chunkX << 4, (int) $chunkZ << 4, ((int) $chunkX << 4) + 15, ((int) $chunkZ << 4) + 15);
 	}
 
 	public function postProcess(ChunkManager $level, Random $random, PmNetherBoundingBox $chunkBox, int $chunkX, int $chunkZ){

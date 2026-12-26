@@ -35,11 +35,11 @@ abstract class Packet
     protected function get($len)
     {
         if ($len < 0) {
-            $this->offset = \strlen($this->buffer) - 1;
+            $this->offset = \strlen((string) $this->buffer) - 1;
 
             return "";
         } elseif ($len === \true) {
-            return \substr($this->buffer, $this->offset);
+            return \substr((string) $this->buffer, $this->offset);
         }
 
         $buffer = "";
@@ -138,7 +138,7 @@ abstract class Packet
 
     protected function putString($v)
     {
-        $this->buffer .= \pack("n", \strlen($v));
+        $this->buffer .= \pack("n", \strlen((string) $v));
         $this->buffer .= $v;
     }
 
@@ -146,7 +146,7 @@ abstract class Packet
     {
         $this->buffer .= \chr($version);
         if ($version === 4) {
-            foreach (\explode(".", $addr) as $b) {
+            foreach (\explode(".", (string) $addr) as $b) {
                 $this->buffer .= \chr((~((int)$b)) & 0xff);
             }
             $this->buffer .= \pack("n", $port);

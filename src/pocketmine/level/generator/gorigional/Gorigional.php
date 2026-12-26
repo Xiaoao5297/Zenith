@@ -830,13 +830,13 @@ class Gorigional extends Generator{
 		}
 
 		$chunk = $manager->getChunkAt($x, $z);
-		if($chunk === null || $chunk->getBlockLight($x & 15, $y, $z & 15) >= 10){
+		if($chunk === null || $chunk->getBlockLight((int) $x & 15, $y, (int) $z & 15) >= 10){
 			return false;
 		}
 
-		$id = $chunk->getBlockId($x & 15, $y, $z & 15);
+		$id = $chunk->getBlockId((int) $x & 15, $y, (int) $z & 15);
 		return ($id === Block::STILL_WATER || $id === Block::WATER)
-			&& $chunk->getBlockData($x & 15, $y, $z & 15) === 0;
+			&& $chunk->getBlockData((int) $x & 15, $y, (int) $z & 15) === 0;
 	}
 
 	/**
@@ -854,14 +854,14 @@ class Gorigional extends Generator{
 		}
 
 		$chunk = $manager->getChunkAt($x, $z);
-		if($chunk === null || $chunk->getBlockLight($x & 15, $y, $z & 15) >= 10){
+		if($chunk === null || $chunk->getBlockLight((int) $x & 15, $y, (int) $z & 15) >= 10){
 			return false;
 		}
-		if($chunk->getBlockId($x & 15, $y, $z & 15) !== Block::AIR){
+		if($chunk->getBlockId((int) $x & 15, $y, (int) $z & 15) !== Block::AIR){
 			return false;
 		}
 
-		$below = $y > 0 ? $chunk->getBlockId($x & 15, $y - 1, $z & 15) : Block::AIR;
+		$below = $y > 0 ? $chunk->getBlockId((int) $x & 15, $y - 1, (int) $z & 15) : Block::AIR;
 		return self::isSnowSupportBlock($below);
 	}
 

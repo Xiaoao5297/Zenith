@@ -98,10 +98,10 @@ class Normal extends Generator{
 	}
 
 	public function getTemperature($x, $z){
-		$hash = $x * 2345803 ^ $z * 9236449 ^ $this->level->getSeed();
+		$hash = ((int) ($x * 2345803)) ^ ((int) ($z * 9236449)) ^ (int) $this->level->getSeed();
 		$hash *= $hash + 223;
-		$xNoise = $hash >> 20 & 3;
-		$zNoise = $hash >> 22 & 3;
+		$xNoise = ((int) $hash >> 20) & 3;
+		$zNoise = ((int) $hash >> 22) & 3;
 		if($xNoise == 3){
 			$xNoise = 1;
 		}
@@ -113,10 +113,10 @@ class Normal extends Generator{
 	}
 
 	public function pickBiome($x, $z){
-		$hash = $x * 2345803 ^ $z * 9236449 ^ $this->level->getSeed();
+		$hash = ((int) ($x * 2345803)) ^ ((int) ($z * 9236449)) ^ (int) $this->level->getSeed();
 		$hash *= $hash + 223;
-		$xNoise = $hash >> 20 & 3;
-		$zNoise = $hash >> 22 & 3;
+		$xNoise = ((int) $hash >> 20) & 3;
+		$zNoise = ((int) $hash >> 22) & 3;
 		if($xNoise == 3){
 			$xNoise = 1;
 		}
@@ -315,7 +315,7 @@ class Normal extends Generator{
 	}
 
 	public function generateChunk($chunkX, $chunkZ){
-		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
+		$this->random->setSeed(0xdeadbeef ^ ((int) $chunkX << 8) ^ (int) $chunkZ ^ (int) $this->level->getSeed());
 
 		$noise = Generator::getFastNoise3D($this->noiseBase, 16, 128, 16, 4, 8, 4, $chunkX * 16, 0, $chunkZ * 16);
 
@@ -414,7 +414,7 @@ class Normal extends Generator{
 	}
 
 	public function populateChunk($chunkX, $chunkZ){
-		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
+		$this->random->setSeed(0xdeadbeef ^ ((int) $chunkX << 8) ^ (int) $chunkZ ^ (int) $this->level->getSeed());
 		foreach($this->populators as $populator){
 			$populator->populate($this->level, $chunkX, $chunkZ, $this->random);
 		}

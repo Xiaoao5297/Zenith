@@ -60,7 +60,7 @@ abstract class TextWrapper{
 	 */
 	public static function wrap($text){
 		$result = "";
-		$len = strlen($text);
+		$len = strlen((string) $text);
 		$lineWidth = 0;
 		$lineLength = 0;
 

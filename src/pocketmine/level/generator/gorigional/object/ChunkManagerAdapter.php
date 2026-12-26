@@ -74,8 +74,8 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 	}
 
 	private function chunkAt($x, $z){
-		$cx = $x >> 4;
-		$cz = $z >> 4;
+		$cx = (int) $x >> 4;
+		$cz = (int) $z >> 4;
 		if($cx === $this->lastCx && $cz === $this->lastCz){
 			return $this->lastChunk;
 		}
@@ -120,7 +120,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return 0;
 		}
-		return $chunk->getBlockId($x & 15, $y, $z & 15);
+		return $chunk->getBlockId((int) $x & 15, $y, (int) $z & 15);
 	}
 
 	public function setBlock($x, $y, $z, $id, $meta){
@@ -131,7 +131,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return;
 		}
-		$chunk->setBlock($x & 15, $y, $z & 15, $id, $meta);
+		$chunk->setBlock((int) $x & 15, $y, (int) $z & 15, $id, $meta);
 	}
 
 	public function getSkyLight($x, $y, $z){
@@ -142,7 +142,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return 0;
 		}
-		return $chunk->getBlockSkyLight($x & 15, $y, $z & 15);
+		return $chunk->getBlockSkyLight((int) $x & 15, $y, (int) $z & 15);
 	}
 
 	public function getBlockLight($x, $y, $z){
@@ -153,7 +153,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return 0;
 		}
-		return $chunk->getBlockLight($x & 15, $y, $z & 15);
+		return $chunk->getBlockLight((int) $x & 15, $y, (int) $z & 15);
 	}
 
 	public function getBiomeId($x, $z){
@@ -161,7 +161,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return 0;
 		}
-		return $chunk->getBiomeId($x & 15, $z & 15);
+		return $chunk->getBiomeId((int) $x & 15, (int) $z & 15);
 	}
 
 	public function getHeight($x, $z){
@@ -169,7 +169,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		if($chunk === null){
 			return 0;
 		}
-		return $chunk->getHighestBlockAt($x & 15, $z & 15);
+		return $chunk->getHighestBlockAt((int) $x & 15, (int) $z & 15);
 	}
 
 	/**
@@ -183,7 +183,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		}
 		// Java 每次从实际列反扫。整列字节串一次取得，避免最多 128 次逐格
 		// getBlockId 调用；每次重新取列，装饰期间的 setBlock 仍然可见。
-		$column = $chunk->getBlockIdColumn($x & 15, $z & 15);
+		$column = $chunk->getBlockIdColumn((int) $x & 15, (int) $z & 15);
 		if(is_string($column) && strlen($column) >= 128){
 			// 128 字节是 0.14 的完整列；更高（如 256）也只取旧世界 y=0..127。
 			for($y = 127; $y >= 0; $y--){
@@ -197,7 +197,7 @@ class ChunkManagerAdapter implements ObjectChunkManager{
 		// FullChunk 接口不保证短列的高位就是空气（自定义实现可能仍能
 		// getBlockId 到非零方块），非字符串同理。非标准列退回旧的逐格查询。
 		for($y = 127; $y >= 0; $y--){
-			if($chunk->getBlockId($x & 15, $y, $z & 15) !== 0){
+			if($chunk->getBlockId((int) $x & 15, $y, (int) $z & 15) !== 0){
 				return $y;
 			}
 		}
