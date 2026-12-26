@@ -49,8 +49,8 @@ class ContainerOpenPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->windowid);
-		$this->buffer .= \chr($this->type);
+		$this->buffer .= \chr((int) $this->windowid);
+		$this->buffer .= \chr((int) $this->type);
 		$this->buffer .= \pack("n", $this->slots);
 		$this->buffer .= \pack("N", $this->x);
 		$this->buffer .= \pack("N", $this->y);

@@ -71,7 +71,7 @@ class AddEntityPacket extends DataPacket{
 		foreach($this->links as $link){
 			$this->buffer .= Binary::writeLong($link[0]);
 			$this->buffer .= Binary::writeLong($link[1]);
-			$this->buffer .= \chr($link[2]);
+			$this->buffer .= \chr((int) $link[2]);
 		}
 	}
 

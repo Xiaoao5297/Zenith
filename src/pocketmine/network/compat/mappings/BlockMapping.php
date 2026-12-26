@@ -141,7 +141,7 @@ final class BlockMapping{
 		$bytes = "";
 		for($blockId = 0; $blockId <= 255; ++$blockId){
 			if(self::isRestrictedBlockIdForProtocol($protocol, $blockId)){
-				$bytes .= chr($blockId);
+				$bytes .= chr((int) $blockId);
 			}
 		}
 
@@ -327,7 +327,7 @@ final class BlockMapping{
 			[$mappedId, $mappedMeta] = self::mapBlockForProtocol($protocol, $blockId, $blockMeta);
 
 			if($mappedId !== $blockId){
-				$blockIds[$index] = chr($mappedId);
+				$blockIds[$index] = chr((int) $mappedId);
 				$modified = true;
 			}
 

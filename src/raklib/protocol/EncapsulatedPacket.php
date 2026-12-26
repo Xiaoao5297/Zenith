@@ -123,7 +123,7 @@ class EncapsulatedPacket
             ($internal ? \pack("N", \strlen((string) $this->buffer)) . \pack("N", $this->identifierACK) : \pack("n", \strlen((string) $this->buffer) << 3)) .
             ($this->reliability > 0 ?
                 (($this->reliability >= 2 and $this->reliability !== 5) ? \substr(\pack("V", $this->messageIndex), 0, -1) : "") .
-                (($this->reliability <= 4 and $this->reliability !== 2) ? \substr(\pack("V", $this->orderIndex), 0, -1) . \chr($this->orderChannel) : "")
+                (($this->reliability <= 4 and $this->reliability !== 2) ? \substr(\pack("V", $this->orderIndex), 0, -1) . \chr((int) $this->orderChannel) : "")
                 : ""
             ) .
             ($this->hasSplit ? \pack("N", $this->splitCount) . \pack("n", $this->splitID) . \pack("N", $this->splitIndex) : "")

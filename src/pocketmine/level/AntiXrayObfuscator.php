@@ -114,7 +114,7 @@ final class AntiXrayObfuscator{
 					}
 
 					if($id !== -1){
-						$payload[$index] = chr($id);
+						$payload[$index] = chr((int) $id);
 						self::setBlockMeta($payload, $index, 0);
 					}
 				}

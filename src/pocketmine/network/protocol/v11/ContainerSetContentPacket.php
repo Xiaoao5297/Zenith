@@ -67,7 +67,7 @@ class ContainerSetContentPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->windowid);
+		$this->buffer .= \chr((int) $this->windowid);
 		$this->buffer .= \pack("n", \count($this->slots));
 		foreach($this->slots as $slot){
 			$this->putSlot($slot);

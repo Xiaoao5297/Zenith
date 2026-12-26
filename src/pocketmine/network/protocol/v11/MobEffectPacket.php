@@ -54,9 +54,9 @@ class MobEffectPacket extends DataPacket{
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= Binary::writeLong($this->eid);
-		$this->buffer .= \chr($this->eventId);
-		$this->buffer .= \chr($this->effectId);
-		$this->buffer .= \chr($this->amplifier);
+		$this->buffer .= \chr((int) $this->eventId);
+		$this->buffer .= \chr((int) $this->effectId);
+		$this->buffer .= \chr((int) $this->amplifier);
 		$this->buffer .= \chr($this->particles ? 1 : 0);
 		$this->buffer .= \pack("N", $this->duration);
 	}

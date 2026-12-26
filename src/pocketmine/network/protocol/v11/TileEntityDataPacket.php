@@ -51,7 +51,7 @@ class TileEntityDataPacket extends DataPacket{
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
 		$this->buffer .= \pack("N", $this->x);
-		$this->buffer .= \chr($this->y);
+		$this->buffer .= \chr((int) $this->y);
 		$this->buffer .= \pack("N", $this->z);
 		$this->buffer .= $this->namedtag;
 	}

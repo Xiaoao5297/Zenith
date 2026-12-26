@@ -37,7 +37,7 @@ class ServerHandler{
 	}
 
 	public function sendEncapsulated($identifier, EncapsulatedPacket $packet, $flags = RakLib::PRIORITY_NORMAL){
-		$buffer = chr(RakLib::PACKET_ENCAPSULATED) . chr(strlen($identifier)) . $identifier . chr($flags) . $packet->toBinary(true);
+		$buffer = chr(RakLib::PACKET_ENCAPSULATED) . chr(strlen($identifier)) . $identifier . chr((int) $flags) . $packet->toBinary(true);
 		$this->server->pushMainToThreadPacket($buffer);
 	}
 

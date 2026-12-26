@@ -220,7 +220,7 @@ final class V015Translator{
 			return $buffer;
 		}
 
-		$buffer[$typeOffset] = chr($type);
+		$buffer[$typeOffset] = chr((int) $type);
 		return $buffer;
 	}
 
@@ -240,7 +240,7 @@ final class V015Translator{
 			}
 			$type = self::remapProtocol015LinkType(ord($buffer[$typeOffset]));
 			if($type !== ord($buffer[$typeOffset])){
-				$buffer[$typeOffset] = chr($type);
+				$buffer[$typeOffset] = chr((int) $type);
 			}
 			$linkOffset += 17;
 		}

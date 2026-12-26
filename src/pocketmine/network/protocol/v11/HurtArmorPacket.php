@@ -44,7 +44,7 @@ class HurtArmorPacket extends DataPacket{
 
 	public function encode(){
 		$this->buffer = \chr(self::NETWORK_ID); $this->offset = 0;;
-		$this->buffer .= \chr($this->health);
+		$this->buffer .= \chr((int) $this->health);
 	}
 
 }

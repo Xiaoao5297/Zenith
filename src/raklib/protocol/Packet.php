@@ -133,7 +133,7 @@ abstract class Packet
 
     protected function putByte($v)
     {
-        $this->buffer .= \chr($v);
+        $this->buffer .= \chr((int) $v);
     }
 
     protected function putString($v)
@@ -144,7 +144,7 @@ abstract class Packet
 
     protected function putAddress($addr, $port, $version = 4)
     {
-        $this->buffer .= \chr($version);
+        $this->buffer .= \chr((int) $version);
         if ($version === 4) {
             foreach (\explode(".", (string) $addr) as $b) {
                 $this->buffer .= \chr((~((int)$b)) & 0xff);
