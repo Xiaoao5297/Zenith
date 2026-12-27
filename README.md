@@ -14,6 +14,8 @@ Zenith 是一个基于 PocketMine-MP 的核心，基于 SCAXE 和 Genisys 以及
 说明：
 Zenith 适合希望在 PocketMine-MP 上运行稳定和安全服务器的开发者，尤其是需要兼容 PHP 7.3–8.3 的环境（目标版本为 PHP 8.3）。
 
+Zenith官方编译的 PHP : https://github.com/Xiaoao5297/php-musl-build
+
 ---
 
 ## 使用方法
