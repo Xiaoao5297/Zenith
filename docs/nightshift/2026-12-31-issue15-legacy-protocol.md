@@ -106,4 +106,10 @@
 
 已验证：PHP 7.3–8.3 新增测试全通过，PHP 8.3 核心 lint 全通过，当前全量测试没有本分支新增失败。剩余风险是旧客户端真机行为仍需人工确认，以及工作区原有未跟踪 `FunctionalEntityPersistenceTest` 的存档实体失败仍未处理。
 
-后续动作：只暂存本分支的 9 个源文件、`tests/Issue15LegacyProtocolTest.php` 和本计划文档；提交并推送 `fix/issue-15-legacy-protocol`；创建引用 `Closes #15` 的 PR；PR 合并前由用户按 Issue #15 的四客户端清单复测。
+交付记录：
+
+- 提交：`3932f98 fix(interop): repair legacy protocol 0.12-0.13 packets`。
+- 分支已推送：`origin/fix/issue-15-legacy-protocol`。
+- PR：[#24](https://github.com/Xiaoao5297/Zenith/pull/24)，标题为 `fix(interop): repair legacy protocol 0.12-0.13 packets`，状态 `OPEN`，合并状态 `CLEAN`，正文引用 `Closes #15`。
+- PR 仅包含本分支提交的 11 个任务文件；工作区原有未跟踪文件仍未暂存。
+- PR 合并前由用户按 Issue #15 的四客户端清单复测登录、工作台、箱子、其他功能方块和 PHP 8.3 日志。
