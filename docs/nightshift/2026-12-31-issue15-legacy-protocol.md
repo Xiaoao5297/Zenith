@@ -73,6 +73,31 @@
 
 无。
 
+## 2027-01-01 真机复测后续计划
+
+PR #24 实测反馈：0.11 仍无法加入；0.12/0.13 功能方块仍不弹 UI，未再报告弃用日志。新日志明确显示 `pocketmine\DataPacketManager` 找不到；`Server.php` 缺少导入。大型广播提前编码为字符串，丢失了按接收者协议重新编码的机会；这属于已确认的代码缺陷，但不是已证实的 UI 根因。
+
+- `src/pocketmine/Server.php`（主会话）：补导入并保留大型广播包对象；审查 0.11 翻译、混合协议和批处理事件语义。
+- `tests/Issue15BroadcastRegressionTest.php`（impl 独占）：以真实生产调用路径构造可重复的混合协议大型广播回归，至少验证 0.12/0.14 线格式与 0.11 不再类找不到；运行 `php83 -l tests/Issue15BroadcastRegressionTest.php` 和离线测试入口。若不能构造真实路径，报告具体障碍，不以源码字符串断言替代行为测试。
+- 只读调查（explore）：独立追踪 0.12/0.13 功能方块 UI 失败可能原因及可验证证据，不修改文件。
+- 验证：`php83 -l` 所有修改 PHP；`php83 tests/run-tests.php` 对比已知 `1731/1732` 基线；`git diff --check`；独立 verify 审查广播语义与测试。真机登录、工作台、箱子和日志仍需用户复测，不以离线编码通过代替。
+- 范围：更新现有 PR #24；保留所有既有未跟踪文件，不处理既有掉落物持久化失败。
+
+## 2027-01-01 物品映射修复切片
+
+只读审查确认，容器打开流程已经到达 `ContainerOpenPacket` 和 `ContainerSetContentPacket`，但旧协议物品没有经过 `ProtocolCompatibility::mapItemForProtocol()`；同时 `UseItemPacket` 和 `ContainerSetSlotPacket` 的客户端物品比较没有经过 `itemsMatchAfterClientNormalization()`。这会让旧客户端收到无法识别的槽位物品，或在交互/点击时被服务端当作物品不一致而拒绝。
+
+任务切片：
+
+- `src/pocketmine/Player.php`：接入旧协议出站容器物品映射；在使用方块/空气和容器交易路径使用客户端物品归一化比较；保持 0.14+ 现有路径和 v11 专用包路径不变。`Server.php` 负责大型广播包的协议分组与 helper 调用。
+- `tests/Issue15LegacyItemMappingTest.php`：只新增零依赖回归用例，验证协议 34/37 的物品映射、容器槽位编码，以及客户端映射物品能通过归一化匹配。
+- 主会话：审查切片 diff，运行 PHP lint、Issue15 测试和全量测试，更新本计划的 Acceptance/Summary，提交并推送 PR #24。
+
+每个切片的完成条件：
+
+- Player/Server 切片：`php83 -l src/pocketmine/Player.php` 和 `php83 -l src/pocketmine/Server.php` 通过；出站和入站路径均只在兼容映射判定成功时替换/接受物品，大型广播也按协议调用出站 helper。
+- 测试切片：`php83 -l tests/Issue15LegacyItemMappingTest.php` 通过；测试可由 `tests/run-tests.php` 自动发现并验证上述行为。
+
 ## Acceptance
 
 1. **改动文件语法检查：PASS。**
@@ -113,3 +138,32 @@
 - PR：[#24](https://github.com/Xiaoao5297/Zenith/pull/24)，标题为 `fix(interop): repair legacy protocol 0.12-0.13 packets`，状态 `OPEN`，合并状态 `CLEAN`，正文引用 `Closes #15`。
 - PR 仅包含本分支提交的 11 个任务文件；工作区原有未跟踪文件仍未暂存。
 - PR 合并前由用户按 Issue #15 的四客户端清单复测登录、工作台、箱子、其他功能方块和 PHP 8.3 日志。
+
+## 2027-01-01 最终验收
+
+1. **旧协议容器物品映射与入站归一化：PASS。**
+   - `Issue15LegacyItemMappingTest` 直接调用生产 `Player::prepareProtocol013OutgoingPacket()`，19/19 通过。
+   - 协议 34/37/38/39 的 `ContainerSetContentPacket` 和 `ContainerSetSlotPacket` 会映射旧客户端无法识别的物品；协议 41/70 和 v11/v84 路径保持原行为。
+   - 普通容器、背包、盔甲栏、创造窗口的内容包和槽位包共 8 个出站用例全部通过。
+   - UseItem 物品比较、ContainerSetSlot 交易比较使用旧协议客户端物品归一化；无关物品仍会被拒绝。
+
+2. **大型混合协议广播：PASS。**
+   - `Issue15BroadcastRegressionTest` 3/3 通过。
+   - 真实生产路径 `Server::broadcastPacket()` → `batchPackets()` 验证了协议 34/70 分组、协议 27 v11 翻译和协议 37 容器物品映射。
+   - 结果：`legacy_len=47 modern_len=651`、`packet_len=45`、`id=61 meta=1 count=3`。
+
+3. **缓存清理：PASS。**
+   - `DataPacket::clearEncapsulatedPacketCache()` 清理三个封装缓存字段，映射后的克隆包不会复用旧协议缓存。
+   - 独立复审复现结果：`orig=111 mapped=000`。
+
+4. **最终静态与离线测试：PASS（存在既有工作区失败）。**
+   - 独立复审：PHP 7.3 lint 对五个审查文件全部通过，`bash tools/lint-core.sh php83` 为 `1606/1606 PHP files passed lint`，`git diff --check` 无输出。
+   - `Issue15LegacyProtocolTest`：23/23 通过。
+   - `Issue15LegacyItemMappingTest`：19/19 通过。
+   - `Issue15BroadcastRegressionTest`：3/3 通过。
+   - `php83 tests/run-tests.php`：`1753/1754 passed, 1 failed`。
+   - 唯一失败为既有未跟踪测试 `FunctionalEntityPersistenceTest::dropped_item_entity_chunk_load`，报错为 `anvil: expected 1 dropped item entity after region reload, got 0`，不属于本任务改动。
+
+5. **真机客户端复测：待人工验收。**
+   - 本轮没有声称 0.11.0、0.12.1、0.13.0、0.14.0 真机问题已经闭环。
+   - 需要用户按 Issue #15 原步骤复测登录、工作台、箱子、其他功能方块，并确认 PHP 8.3 日志不再出现相关错误。

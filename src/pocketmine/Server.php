@@ -81,6 +81,7 @@ use pocketmine\nbt\tag\LongTag;
 use pocketmine\nbt\tag\ShortTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\CompressBatchedTask;
+use pocketmine\network\DataPacketManager;
 use pocketmine\network\Network;
 use pocketmine\network\protocol\BatchPacket;
 use pocketmine\network\protocol\CraftingDataPacket;
@@ -2844,7 +2845,9 @@ private function lookupAddress($address) {
 		$packet->encode();
 		$packet->isEncoded = true;
 		if(Network::$BATCH_THRESHOLD >= 0 and strlen($packet->buffer) >= Network::$BATCH_THRESHOLD){
-			Server::getInstance()->batchPackets($players, [$packet->buffer], false);
+			// 保留包对象，交给 batchPackets() 按目标玩家协议重新编码。
+			// 直接传入已编码 buffer 会跳过 0.11/v11 及旧核心协议的转换。
+			Server::getInstance()->batchPackets($players, [$packet], false);
 			return;
 		}
 
@@ -2908,7 +2911,8 @@ private function lookupAddress($address) {
 						}
 					}else{
 						// 为每个协议版本创建新的数据包实例
-						$packet = clone $p;
+						$packet = $protocolPlayers[0]->prepareProtocol013OutgoingPacket($p);
+						$packet = clone $packet;
 						$packet->setProtocol($protocol);
 						if(!$packet->isEncoded or $packet->encodedProtocol !== $packet->protocol){
 							$packet->isEncoded = false;
