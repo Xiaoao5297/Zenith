@@ -40,8 +40,9 @@ class ContainerOpenPacket extends DataPacket{
         $this->putInt($this->y);
         $this->putInt($this->z);
 
-        // 0.12 不发 entityId, 0.13+ 发送
-        if(!ProtocolCompatibility::isProtocol012((int) ($this->protocol ?? 0))){
+        // 0.12/0.13 均不发 entityId, 0.14+ 发送
+        $protocol = (int) ($this->protocol ?? 0);
+        if(!ProtocolCompatibility::isProtocol012($protocol) and !ProtocolCompatibility::isProtocol013($protocol)){
             $this->putLong($this->entityId);
         }
     }
