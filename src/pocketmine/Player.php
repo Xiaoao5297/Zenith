@@ -155,6 +155,7 @@ use pocketmine\network\protocol\BatchPacket;
 use pocketmine\network\protocol\ChunkRadiusUpdatePacket;
 use pocketmine\network\protocol\ContainerClosePacket;
 use pocketmine\network\protocol\ContainerSetContentPacket;
+use pocketmine\network\protocol\ContainerSetSlotPacket;
 use pocketmine\network\protocol\ChangeDimensionPacket;
 use pocketmine\network\protocol\DataPacket;
 use pocketmine\network\protocol\DisconnectPacket;
@@ -1249,6 +1250,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		if($packet === null){
 			return false;
 		}
+		if($packet instanceof DataPacket){
+			$packet = $this->prepareProtocol013OutgoingPacket($packet);
+		}
 
 		if($this->shouldDeferV84Packet($packet)){
 			return $this->deferV84Packet($packet);
@@ -1294,6 +1298,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		$packet = DataPacketManager::parsePacket($this, $packet);
 		if($packet === null){
 			return false;
+		}
+		if($packet instanceof DataPacket){
+			$packet = $this->prepareProtocol013OutgoingPacket($packet);
 		}
 
 		if($this->shouldDeferV84Packet($packet)){
@@ -1342,6 +1349,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		$packet = DataPacketManager::parsePacket($this, $packet);
 		if($packet === null){
 			return false;
+		}
+		if($packet instanceof DataPacket){
+			$packet = $this->prepareProtocol013OutgoingPacket($packet);
 		}
 
 		if($this->shouldDeferV84Packet($packet)){
@@ -3713,6 +3723,106 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		);
 	}
 
+	public function prepareProtocol013OutgoingPacket(DataPacket $packet){
+		if(!$this->usesLegacyContainerItemMapping()){
+			return $packet;
+		}
+
+		$mappedPacket = $packet;
+		$modified = false;
+		if($packet instanceof ContainerSetContentPacket and is_array($packet->slots)){
+			if($packet->windowid === ContainerSetContentPacket::SPECIAL_CREATIVE){
+				$slots = [];
+				foreach($packet->slots as $item){
+					$mappedItem = $item instanceof Item ? ProtocolCompatibility::mapItemForProtocol((int) $this->protocol, $item, false) : $item;
+					if($mappedItem instanceof Item and ($mappedItem->getId() === Item::AIR or $mappedItem->getCount() <= 0)){
+						$modified = true;
+						continue;
+					}
+					if($mappedItem instanceof Item){
+						$meta = $mappedItem->getDamage();
+						if(ProtocolCompatibility::isHiddenItemForProtocol((int) $this->protocol, $mappedItem->getId(), $meta === null ? 0 : (int) $meta)){
+							$modified = true;
+							continue;
+						}
+					}
+					if($mappedItem !== $item){
+						$modified = true;
+					}
+					$slots[] = $mappedItem;
+				}
+				if($modified){
+					$mappedPacket = clone $packet;
+					$mappedPacket->slots = $slots;
+				}
+			}else{
+				$normalContainer = $packet->windowid !== ContainerSetContentPacket::SPECIAL_INVENTORY and
+					$packet->windowid !== ContainerSetContentPacket::SPECIAL_ARMOR and
+					$packet->windowid !== ContainerSetContentPacket::SPECIAL_CREATIVE;
+				$slots = $packet->slots;
+				foreach($slots as $slot => $item){
+					if($item instanceof Item){
+						$mappedItem = ProtocolCompatibility::mapItemForProtocol((int) $this->protocol, $item, $normalContainer);
+						if($mappedItem !== $item){
+							$slots[$slot] = $mappedItem;
+							$modified = true;
+						}
+					}
+				}
+				if($modified){
+					$mappedPacket = clone $packet;
+					$mappedPacket->slots = $slots;
+				}
+			}
+		}elseif($packet instanceof ContainerSetSlotPacket and $packet->item instanceof Item){
+			$normalContainer = $packet->windowid !== ContainerSetContentPacket::SPECIAL_INVENTORY and
+				$packet->windowid !== ContainerSetContentPacket::SPECIAL_ARMOR and
+				$packet->windowid !== ContainerSetContentPacket::SPECIAL_CREATIVE;
+			$item = ProtocolCompatibility::mapItemForProtocol((int) $this->protocol, $packet->item, $normalContainer);
+			if($item !== $packet->item){
+				$mappedPacket = clone $packet;
+				$mappedPacket->item = $item;
+				$modified = true;
+			}
+		}
+
+		if($modified){
+			$mappedPacket->buffer = null;
+			$mappedPacket->isEncoded = false;
+			$mappedPacket->offset = 0;
+			$mappedPacket->encodedProtocol = 0;
+			$mappedPacket->clearEncapsulatedPacketCache();
+			return $mappedPacket;
+		}
+
+		return $packet;
+	}
+
+	private function usesLegacyContainerItemMapping() : bool{
+		return ProtocolCompatibility::isProtocol012((int) $this->protocol) or
+			ProtocolCompatibility::isProtocol013((int) $this->protocol);
+	}
+
+	private function itemsMatchAfterLegacyClientNormalization(Item $serverItem, Item $clientItem) : bool{
+		if(!$this->usesLegacyContainerItemMapping()){
+			return $serverItem->deepEquals($clientItem);
+		}
+
+		return ProtocolCompatibility::itemsMatchAfterClientNormalization((int) $this->protocol, $serverItem, $clientItem, false);
+	}
+
+	private function normalizeLegacyContainerClientItem(Item $sourceItem, Item $clientItem) : Item{
+		if(!$this->usesLegacyContainerItemMapping()){
+			return $clientItem;
+		}
+
+		if(!ProtocolCompatibility::itemsMatchAfterClientNormalization((int) $this->protocol, $sourceItem, $clientItem, false)){
+			return $clientItem;
+		}
+
+		return $this->normalizeProtocol013ClientItem($sourceItem, $clientItem);
+	}
+
 	private function normalizeProtocol013ClientItem(Item $sourceItem, Item $clientItem){
 		if(ProtocolCompatibility::requiresLegacyRedstoneMapping((int) $this->protocol)){
 			$normalized = ProtocolCompatibility::normalizeRecipeClientItemForProtocol((int) $this->protocol, $sourceItem, $clientItem);
@@ -4894,7 +5004,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 						if($this->level->useItemOn($blockVector, $item, $packet->face, $packet->fx, $packet->fy, $packet->fz, $this) === true){
 							break;
 						}
-					}elseif(!$this->inventory->getItemInHand()->deepEquals($packet->item)){
+					}elseif(!$this->itemsMatchAfterLegacyClientNormalization($this->inventory->getItemInHand(), $packet->item)){
 						$this->inventory->sendHeldItem($this);
 					}else{
 						$item = $this->inventory->getItemInHand();
@@ -4928,7 +5038,7 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 
 					if($this->isCreative()){
 						$item = $this->inventory->getItemInHand();
-					}elseif(!$this->inventory->getItemInHand()->deepEquals($packet->item)){
+					}elseif(!$this->itemsMatchAfterLegacyClientNormalization($this->inventory->getItemInHand(), $packet->item)){
 						$this->inventory->sendHeldItem($this);
 						break;
 					}else{
@@ -6109,13 +6219,17 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 							break;
 						}
 					}
-					$transaction = new BaseTransaction($this->inventory, $packet->slot, $this->inventory->getItem($packet->slot), $packet->item);
+					$sourceItem = $this->inventory->getItem($packet->slot);
+					$targetItem = $packet->item instanceof Item ? $this->normalizeLegacyContainerClientItem($sourceItem, $packet->item) : $packet->item;
+					$transaction = new BaseTransaction($this->inventory, $packet->slot, $sourceItem, $targetItem);
 				}elseif($packet->windowid === ContainerSetContentPacket::SPECIAL_ARMOR){ //Our armor
 					if($packet->slot >= 4){
 						break;
 					}
 
-					$transaction = new BaseTransaction($this->inventory, $packet->slot + $this->inventory->getSize(), $this->inventory->getArmorItem($packet->slot), $packet->item);
+					$sourceItem = $this->inventory->getArmorItem($packet->slot);
+					$targetItem = $packet->item instanceof Item ? $this->normalizeLegacyContainerClientItem($sourceItem, $packet->item) : $packet->item;
+					$transaction = new BaseTransaction($this->inventory, $packet->slot + $this->inventory->getSize(), $sourceItem, $targetItem);
 				}elseif(isset($this->windowIndex[$packet->windowid])){
 					$this->craftingType = 0;
 					$inv = $this->windowIndex[$packet->windowid];
@@ -6178,7 +6292,9 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 							break;
 						}
 					}
-					$transaction = new BaseTransaction($inv, $packet->slot, $inv->getItem($packet->slot), $packet->item);
+					$sourceItem = $inv->getItem($packet->slot);
+					$targetItem = $packet->item instanceof Item ? $this->normalizeLegacyContainerClientItem($sourceItem, $packet->item) : $packet->item;
+					$transaction = new BaseTransaction($inv, $packet->slot, $sourceItem, $targetItem);
 				}else{
 					break;
 				}

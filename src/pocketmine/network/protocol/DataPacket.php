@@ -42,6 +42,10 @@ abstract class DataPacket extends BinaryStream{
         $this->channel = (int) $channel;
         return $this;
     }
+
+    public function clearEncapsulatedPacketCache(){
+        unset($this->__encapsulatedPacket, $this->__encapsulatedPacket013, $this->__encapsulatedPacket014);
+    }
     
     public function getChannel(){
         return $this->channel;
@@ -52,6 +56,7 @@ abstract class DataPacket extends BinaryStream{
         $this->isEncoded = false;
         $this->offset = 0;
         $this->encodedProtocol = 0;
+        $this->clearEncapsulatedPacketCache();
         return $this;
     }
     
