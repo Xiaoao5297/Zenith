@@ -43,6 +43,9 @@ class LoginPacket extends DataPacket{
 			$this->skinName = $this->slim ? "Standard_Alex" : "Standard_Steve";
 			$this->skin = (string) $this->getString();
 		}else{
+			// 0.13.1+ / 0.14+ 皮肤格式: skinName + 皮肤数据
+			// 注意 0.13.0 旧格式与 0.13.1+ 协议号重叠(均为 38)，这里保持 0.13.1+ 格式；
+			// 0.13.0 默认 Steve 的旧字节 [slim=0][extra=0] 恰好等价于空 skinName 字符串。
 			$this->skinName = (string) $this->getString();
 			$this->skin = (string) $this->getString();
 		}

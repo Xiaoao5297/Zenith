@@ -29,6 +29,10 @@ abstract class DataPacket extends Packet
 
     public $seqNumber;
 
+    /** NACK 重传标记/计数（Session 读写，声明在这里避免 PHP 8.2+ 动态属性弃用） */
+    public $pendingRetransmit = \false;
+    public $retryCount = 0;
+
     public function encode()
     {
         parent::encode();
@@ -69,6 +73,8 @@ abstract class DataPacket extends Packet
     {
         $this->packets = [];
         $this->seqNumber = \null;
+        $this->pendingRetransmit = \false;
+        $this->retryCount = 0;
         return parent::clean();
     }
 }

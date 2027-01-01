@@ -37,10 +37,11 @@ public function encode(){
     $this->putFloat($this->y);
     $this->putFloat($this->z);
 
-    // 0.12/0.13 用旧格式, 0.14+ 用新格式
-    if(ProtocolCompatibility::usesLegacySlotFormat((int) ($this->protocol ?? 0))){ // 0.12/0.13协议
+    // 0.12/0.13 与 0.14.0/0.14.1 (协议 < 60) 用旧格式, 0.14.2+ 用新格式
+    $protocol = (int) ($this->protocol ?? 0);
+    if($protocol > 0 and $protocol < 60){
         $this->putByte(0);
-    } else { // 0.14协议
+    } else { // 0.14.2+ / 默认核心协议
         $this->putByte(1);
         $this->putByte(1);
         $this->putByte(0);

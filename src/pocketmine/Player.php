@@ -1522,9 +1522,27 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 		$pk->generator = 1; //0 old, 1 infinite, 2 flat
 		$pk->gamemode = $this->gamemode & 0x01;
 		$pk->eid = 0;*/
-		$pk = new SetPlayerGameTypePacket();
-		$pk->gamemode = $this->gamemode & 0x01;
-		$this->dataPacket($pk);
+		if($this->isLegacyPre014Player()){
+			// 0.11~0.13 没有 SetPlayerGameTypePacket，按旧 PMMP 方式重发 StartGamePacket 切换模式
+			$spawnPosition = $this->getSpawn();
+			$pk = new StartGamePacket();
+			$pk->seed = -1;
+			$pk->dimension = $this->level->getDimension();
+			$pk->x = $this->x;
+			$pk->y = $this->y;
+			$pk->z = $this->z;
+			$pk->spawnX = (int) $spawnPosition->x;
+			$pk->spawnY = (int) $spawnPosition->y;
+			$pk->spawnZ = (int) $spawnPosition->z;
+			$pk->generator = 1;
+			$pk->gamemode = $this->gamemode & 0x01;
+			$pk->eid = 0;
+			$this->dataPacket($pk);
+		}else{
+			$pk = new SetPlayerGameTypePacket();
+			$pk->gamemode = $this->gamemode & 0x01;
+			$this->dataPacket($pk);
+		}
 		$this->sendSettings();
 
 		if($this->gamemode === Player::SPECTATOR){

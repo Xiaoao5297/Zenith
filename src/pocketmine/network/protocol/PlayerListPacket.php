@@ -34,8 +34,16 @@ class PlayerListPacket extends DataPacket{
 				$this->putUUID($d[0]);
 				$this->putLong($d[1]);
 				$this->putString($d[2]);
-				$this->putString($d[3]);
-				$this->putString($d[4]);
+				$protocol = (int) ($this->protocol ?? 0);
+				if(ProtocolCompatibility::isProtocol012($protocol)){
+					// 0.12 旧客户端: isSlim 字节 + skin; 0.13.1+/0.14+ 使用 skinName 字符串格式
+					$isSlim = is_bool($d[3]) ? $d[3] : (stripos((string) $d[3], "alex") !== false);
+					$this->putByte($isSlim ? 1 : 0);
+					$this->putString($d[4]);
+				}else{
+					$this->putString($d[3]);
+					$this->putString($d[4]);
+				}
 			}else{
 				$this->putUUID($d[0]);
 			}
