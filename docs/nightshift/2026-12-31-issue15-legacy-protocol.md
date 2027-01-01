@@ -127,13 +127,14 @@ PR #24 实测反馈：0.11 仍无法加入；0.12/0.13 功能方块仍不弹 UI�
 
 ## Summary
 
-本分支修复了 Issue #15 报告的三组兼容性问题：Timings 接受 v11/v84 协议包、RakLib 重传字段显式声明，以及 0.12/0.13 旧协议的容器/登录/玩家列表/配方/出生和模式切换格式。新增 `Issue15LegacyProtocolTest` 对关键线格式做了 23 项零依赖回归测试。
+本分支修复了 Issue #15 报告的三组兼容性问题：Timings 接受 v11/v84 协议包、RakLib 重传字段显式声明，以及 0.12/0.13 旧协议的容器/登录/玩家列表/配方/出生和模式切换格式。本轮又补上了 0.11 批处理缺失导入、大型广播按协议重新编码、旧协议容器物品映射、客户端物品归一化和封装包缓存清理。
 
-已验证：PHP 7.3–8.3 新增测试全通过，PHP 8.3 核心 lint 全通过，当前全量测试没有本分支新增失败。剩余风险是旧客户端真机行为仍需人工确认，以及工作区原有未跟踪 `FunctionalEntityPersistenceTest` 的存档实体失败仍未处理。
+已验证：`Issue15LegacyProtocolTest` 23/23、`Issue15LegacyItemMappingTest` 19/19、`Issue15BroadcastRegressionTest` 3/3，PHP 8.3 核心 lint 1606/1606，独立复审 PASS。全量测试为 1753/1754，唯一失败是工作区原有未跟踪 `FunctionalEntityPersistenceTest` 的存档实体失败，未发现本分支新增失败。剩余风险是旧客户端真机行为仍需人工确认。
 
 交付记录：
 
 - 提交：`3932f98 fix(interop): repair legacy protocol 0.12-0.13 packets`。
+- 后续提交：`95f73bb fix(interop): map legacy container items`。
 - 分支已推送：`origin/fix/issue-15-legacy-protocol`。
 - PR：[#24](https://github.com/Xiaoao5297/Zenith/pull/24)，标题为 `fix(interop): repair legacy protocol 0.12-0.13 packets`，状态 `OPEN`，合并状态 `CLEAN`，正文引用 `Closes #15`。
 - PR 仅包含本分支提交的 11 个任务文件；工作区原有未跟踪文件仍未暂存。
