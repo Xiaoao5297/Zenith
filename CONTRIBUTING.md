@@ -65,5 +65,5 @@ Maintainers use these labels to triage issues (useful to know when following up)
 
 ---
 
-有任何问题欢迎在 [Discussions](https://github.com/Xiaoao5297/Incore-Pro/discussions) 提出！
-Questions? Ask in [Discussions](https://github.com/Xiaoao5297/Incore-Pro/discussions)!
+有任何问题欢迎在 [Discussions](https://github.com/Xiaoao5297/Zenith/issues) 提出！
+Questions? Ask in [Discussions](https://github.com/Xiaoao5297/Zenith/issues)!
