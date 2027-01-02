@@ -17,7 +17,21 @@ class FullChunkDataPacket extends DataPacket{
 	public $data;
 
 	public function decode(){
-
+		$remaining = strlen((string) $this->buffer) - $this->offset;
+		if($this->offset < 0 or $remaining < 13){
+			throw new \UnexpectedValueException("Truncated chunk packet header");
+		}
+		$chunkX = $this->getInt();
+		$chunkZ = $this->getInt();
+		$order = $this->getByte();
+		$length = $this->getInt();
+		if($length < 0 or $length !== strlen((string) $this->buffer) - $this->offset){
+			throw new \UnexpectedValueException("Invalid chunk payload length");
+		}
+		$this->chunkX = $chunkX;
+		$this->chunkZ = $chunkZ;
+		$this->order = $order;
+		$this->data = $this->get($length);
 	}
 
 	public function encode(){
