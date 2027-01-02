@@ -1,0 +1,48 @@
+<?php
+
+/*
+ * ██╗███╗   ██╗ ██████╗ ██████╗ ██████╗ ███████╗
+ * ██║████╗  ██║██╔════╝██╔═══██╗██╔══██╗██╔════╝
+ * ██║██╔██╗ ██║██║     ██║   ██║██████╔╝█████╗
+ * ██║██║╚██╗██║██║     ██║   ██║██╔══██╗██╔══╝
+ * ██║██║ ╚████║╚██████╗╚██████╔╝██║  ██║███████╗
+ * ╚═╝╚═╝  ╚═══╝ ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * @Author: The_Bird, GoodCat456872
+ *
+ * @Links:
+ *  > https://github.com/QwQ12222/InCore-II#incore-ii
+ *  > https://gitcode.com/bad-cat-factory/InCore-II-InCore/tree/InCore-II
+*/
+
+namespace pocketmine\level\generator\normal\biome;
+
+use pocketmine\block\Sapling;
+use pocketmine\block\Block;
+use pocketmine\level\generator\populator\MossStone;
+use pocketmine\level\generator\populator\Tree;
+
+class ColdTaigaBiome extends TaigaBiome{
+
+	public function __construct(){
+		parent::__construct();
+
+		$this->setGroundCover([
+			Block::get(Block::SNOW_LAYER, 0),
+			Block::get(Block::PODZOL, 0),
+			Block::get(Block::PODZOL, 0),
+			Block::get(Block::MOSS_STONE, 0),
+			Block::get(Block::MOSS_STONE, 0),
+			Block::get(Block::MOSS_STONE, 0),
+		]);
+	}
+
+	public function getName() : string{
+		return "ColdTaiga";
+	}
+}
