@@ -22,6 +22,8 @@ class UseItemPacket extends DataPacket{
 	public $slot;
 
 	public function decode(){
+		$this->item = null;
+		$this->slot = -1;
 		$this->x = $this->getInt();
 		$this->y = $this->getInt();
 		$this->z = $this->getInt();
@@ -40,6 +42,10 @@ class UseItemPacket extends DataPacket{
 	
 	public function decodeAdditional($protocol){
 		$this->protocol = (int) $protocol;
+		// 已由旧版或 v84 翻译器解码的物品不能再次从核心包缓冲区读取。
+		if($this->item !== null){
+			return;
+		}
 		$this->slot = -1;
 		if($protocol >= Info::V014_CURRENT_PROTOCOL){
 			$this->slot = $this->getInt();
