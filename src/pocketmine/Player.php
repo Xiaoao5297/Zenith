@@ -150,6 +150,7 @@ use pocketmine\network\protocol\v84\InfoV84;
 use pocketmine\network\protocol\v84\UpdateBlockPacketV84;
 use pocketmine\network\protocol\v84\MoveEntityPacketV84;
 use pocketmine\network\protocol\AdventureSettingsPacket;
+use pocketmine\network\protocol\AddEntityPacket;
 use pocketmine\network\protocol\AnimatePacket;
 use pocketmine\network\protocol\BatchPacket;
 use pocketmine\network\protocol\ChunkRadiusUpdatePacket;
@@ -163,6 +164,7 @@ use pocketmine\network\protocol\EntityEventPacket;
 use pocketmine\network\protocol\FullChunkDataPacket;
 use pocketmine\network\protocol\Info as ProtocolInfo;
 use pocketmine\network\protocol\InteractPacket;
+use pocketmine\network\protocol\LevelEventPacket;
 use pocketmine\network\protocol\MovePlayerPacket;
 use pocketmine\network\protocol\MobEffectPacket;
 use pocketmine\network\protocol\PlayerActionPacket;
@@ -3730,6 +3732,98 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 
 		$mappedPacket = $packet;
 		$modified = false;
+		if($mappedPacket instanceof AddEntityPacket){
+			$originalEntityType = (int) $mappedPacket->type;
+			if(isset($mappedPacket->metadata) and is_array($mappedPacket->metadata)){
+				$metadata = ProtocolCompatibility::applyLegacyMappedEntityNameForProtocol((int) $this->protocol, $originalEntityType, $mappedPacket->metadata);
+				if($metadata !== $mappedPacket->metadata){
+					$mappedPacket = clone $mappedPacket;
+					$mappedPacket->metadata = $metadata;
+					$modified = true;
+				}
+			}
+			$entityType = ProtocolCompatibility::mapEntityTypeForProtocol((int) $this->protocol, $originalEntityType);
+			if($entityType !== (int) $mappedPacket->type){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->type = $entityType;
+				$modified = true;
+			}
+		}
+
+		if($mappedPacket instanceof LevelEventPacket){
+			$data = ProtocolCompatibility::mapLevelEventDataForProtocol((int) $this->protocol, (int) $mappedPacket->evid, (int) $mappedPacket->data);
+			if($data !== (int) $mappedPacket->data){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->data = $data;
+				$modified = true;
+			}
+		}
+
+		if($mappedPacket instanceof UpdateBlockPacket){
+			$records = [];
+			$recordsModified = false;
+			foreach($mappedPacket->records as $record){
+				$mappedRecord = $record;
+				if(isset($record[3], $record[4])){
+					[$mappedId, $mappedMeta] = ProtocolCompatibility::mapBlockForProtocol((int) $this->protocol, (int) $record[3], (int) $record[4]);
+					if($mappedId !== (int) $record[3] or $mappedMeta !== (int) $record[4]){
+						$mappedRecord[3] = $mappedId;
+						$mappedRecord[4] = $mappedMeta;
+						$recordsModified = true;
+					}
+				}
+				$records[] = $mappedRecord;
+			}
+			if($recordsModified){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->records = $records;
+				$modified = true;
+			}
+		}
+
+		if($mappedPacket instanceof FullChunkDataPacket and is_string($mappedPacket->data)){
+			$mappedData = ProtocolCompatibility::remapChunkPayloadForProtocol((int) $this->protocol, $mappedPacket->data);
+			if($mappedData !== $mappedPacket->data){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->data = $mappedData;
+				$modified = true;
+			}
+		}
+
+		if($mappedPacket instanceof BatchPacket and is_string($mappedPacket->payload) and empty($mappedPacket->protocolMapped)){
+			$mappedPayload = ProtocolCompatibility::remapBatchPayloadForProtocol((int) $this->protocol, $mappedPacket->payload, (int) $this->server->networkCompressionLevel);
+			if($mappedPayload !== $mappedPacket->payload){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->payload = $mappedPayload;
+				$modified = true;
+			}
+		}
+
+		if(isset($mappedPacket->metadata) and is_array($mappedPacket->metadata)){
+			if($mappedPacket instanceof AddEntityPacket){
+				$metadata = ProtocolCompatibility::filterEntityMetadataForProtocol((int) $this->protocol, (int) $mappedPacket->type, $mappedPacket->metadata);
+			}else{
+				$metadata = ProtocolCompatibility::filterMetadataForProtocol((int) $this->protocol, $mappedPacket->metadata);
+			}
+			if($metadata !== $mappedPacket->metadata){
+				if(!$modified){
+					$mappedPacket = clone $mappedPacket;
+				}
+				$mappedPacket->metadata = $metadata;
+				$modified = true;
+			}
+		}
+
 		if($packet instanceof ContainerSetContentPacket and is_array($packet->slots)){
 			if($packet->windowid === ContainerSetContentPacket::SPECIAL_CREATIVE){
 				$slots = [];

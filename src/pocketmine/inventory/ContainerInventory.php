@@ -13,7 +13,7 @@ abstract class ContainerInventory extends BaseInventory{
 		parent::onOpen($who);
 		$pk = new ContainerOpenPacket();
 		$pk->windowid = $who->getWindowId($this);
-		$pk->type = $this->getType()->getNetworkType();
+		$pk->type = $this->getType()->getNetworkTypeForProtocol($who->getProtocol());
 		$pk->slots = $this->getSize();
 		$holder = $this->getHolder();
 		if($holder instanceof Vector3){
@@ -24,6 +24,7 @@ abstract class ContainerInventory extends BaseInventory{
 			$pk->x = $pk->y = $pk->z = 0;
 		}
 
+		$pk->setChannel(Network::CHANNEL_WORLD_EVENTS);
 		$who->dataPacket($pk);
 
 		$this->sendContents($who);
@@ -32,6 +33,7 @@ abstract class ContainerInventory extends BaseInventory{
 	public function onClose(Player $who){
 		$pk = new ContainerClosePacket();
 		$pk->windowid = $who->getWindowId($this);
+		$pk->setChannel(Network::CHANNEL_WORLD_EVENTS);
 		$who->dataPacket($pk);
 		parent::onClose($who);
 	}

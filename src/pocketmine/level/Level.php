@@ -104,6 +104,7 @@ use pocketmine\network\protocol\DataPacket;
 use pocketmine\network\protocol\FullChunkDataPacket;
 use pocketmine\network\protocol\LevelEventPacket;
 use pocketmine\network\protocol\MoveEntityPacket;
+use pocketmine\network\protocol\ProtocolCompatibility;
 use pocketmine\network\protocol\SetEntityMotionPacket;
 use pocketmine\network\protocol\SetTimePacket;
 use pocketmine\network\protocol\UpdateBlockPacket;
@@ -2521,6 +2522,35 @@ class Level implements ChunkManager, Metadatable{
 			return false;
 		}
 
+		$skipProtocolTargetActivation = false;
+		$allowLegacyMappedBlockActivation = false;
+		$protocolHiddenHeldItem = false;
+		if($player !== null){
+			$protocol = (int) $player->getProtocol();
+			if(ProtocolCompatibility::isProtocol012($protocol) or ProtocolCompatibility::isProtocol013($protocol)){
+				$normalizedItem = ProtocolCompatibility::normalizeClientItemForProtocol($protocol, $item);
+				if($normalizedItem !== $item){
+					$item = $normalizedItem;
+				}
+
+				$itemMeta = $item->getDamage();
+				$protocolHiddenHeldItem = ProtocolCompatibility::isHiddenItemForProtocol($protocol, $item->getId(), $itemMeta === null ? 0 : (int) $itemMeta);
+				if($protocolHiddenHeldItem and ProtocolCompatibility::hasLegacyItemSurrogateForProtocol($protocol, $item)){
+					$protocolHiddenHeldItem = false;
+				}
+				if(
+					($protocolHiddenHeldItem and $target->getId() !== Block::SIGN_POST and $target->getId() !== Block::WALL_SIGN) or
+					ProtocolCompatibility::isHiddenBlockIdForProtocol($protocol, $target->getId(), $target->getDamage()) or
+					ProtocolCompatibility::isHiddenBlockIdForProtocol($protocol, $block->getId(), $block->getDamage())
+				){
+					return false;
+				}
+				$allowLegacyMappedBlockActivation = ProtocolCompatibility::shouldAllowLegacyMappedBlockActivation($protocol, $target->getId());
+				$skipProtocolTargetActivation = ProtocolCompatibility::isRestrictedBlockStateForProtocol($protocol, $target->getId(), $target->getDamage()) and
+					!$allowLegacyMappedBlockActivation;
+			}
+		}
+
 		if($player !== null){
 			$ev = new PlayerInteractEvent($player, $item, $target, $face, $target->getId() === 0 ? PlayerInteractEvent::RIGHT_CLICK_AIR : PlayerInteractEvent::RIGHT_CLICK_BLOCK);
 			if(!$player->isOp() and ($distance = $this->server->getSpawnRadius()) > -1){
@@ -2533,9 +2563,12 @@ class Level implements ChunkManager, Metadatable{
 			}
 			$this->server->getPluginManager()->callEvent($ev);
 			if(!$ev->isCancelled()){
+				if($protocolHiddenHeldItem){
+					return true;
+				}
 				$target->onUpdate(self::BLOCK_UPDATE_TOUCH);
-				if(!$player->isSneaking()){
-					if($target->canBeActivated() === true and $target->onActivate($item, $player) === true){
+				if(!$player->isSneaking() or $allowLegacyMappedBlockActivation){
+					if(!$skipProtocolTargetActivation and $target->canBeActivated() === true and $target->onActivate($item, $player) === true){
 						if($item->getCount() <= 0){
 							$item = Item::get(Item::AIR, 0, 0);
 						}elseif($item->isTool() and $item->getDamage() >= $item->getMaxDurability()){
