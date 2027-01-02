@@ -78,6 +78,9 @@ class Anvil extends Fallable{
 			if(ProtocolCompatibility::isProtocol011((int) $player->getProtocol())){
 				return $player->handleProtocol011AnvilInteraction($this, $item);
 			}
+			if($player->isLegacyPre014Creative()){
+				return true;
+			}
 			if(!$player->usingAnvil){
 				$player->addWindow(new AnvilInventory($this));
 				$player->usingAnvil = true;

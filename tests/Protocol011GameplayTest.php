@@ -46,6 +46,7 @@ class Protocol011GameplayTest{
 	public static function run() : array{
 		return array_merge(
 			self::testProtocolGates(),
+			self::testLegacyCreativeGate(),
 			self::testProtocol013RecipeClone(),
 			self::testProtocol011SlotNormalization(),
 			self::testProtocol011ShapedMatching(),
@@ -64,6 +65,16 @@ class Protocol011GameplayTest{
 			["legacy_pre014_unknown", ProtocolCompatibility::isLegacyPre014Protocol(40) === false, "40"],
 			["player_gate_011", self::invokePrivate(self::playerAt(21), "isProtocol011Player") === true, "Player::isProtocol011"],
 			["player_gate_014", self::invokePrivate(self::playerAt(70), "isLegacyPre014Player") === false, "Player::isLegacyPre014"],
+		];
+	}
+
+	private static function testLegacyCreativeGate() : array{
+		return [
+			["legacy_creative_011", self::playerAt(21, Player::CREATIVE)->isLegacyPre014Creative() === true, "0.11 创造模式应屏蔽功能方块窗口"],
+			["legacy_creative_012", self::playerAt(34, Player::CREATIVE)->isLegacyPre014Creative() === true, "0.12 创造模式应屏蔽功能方块窗口"],
+			["legacy_creative_013", self::playerAt(37, Player::CREATIVE)->isLegacyPre014Creative() === true, "0.13 创造模式应屏蔽功能方块窗口"],
+			["legacy_creative_014", self::playerAt(70, Player::CREATIVE)->isLegacyPre014Creative() === false, "0.14 创造模式保持可交互"],
+			["legacy_survival_013", self::playerAt(38, Player::SURVIVAL)->isLegacyPre014Creative() === false, "0.13 生存模式保持可交互"],
 		];
 	}
 
@@ -226,7 +237,7 @@ class Protocol011GameplayTest{
 		return $grid;
 	}
 
-	private static function playerAt(int $protocol) : Protocol011GameplayTestPlayer{
+	private static function playerAt(int $protocol, int $gamemode = Player::SURVIVAL) : Protocol011GameplayTestPlayer{
 		$ref = new \ReflectionClass(Protocol011GameplayTestPlayer::class);
 		/** @var Protocol011GameplayTestPlayer $player */
 		$player = $ref->newInstanceWithoutConstructor();
@@ -234,6 +245,10 @@ class Protocol011GameplayTest{
 		$prop = new \ReflectionProperty(Player::class, "protocol");
 		$prop->setAccessible(true);
 		$prop->setValue($player, $protocol);
+
+		$gamemodeProp = new \ReflectionProperty(Player::class, "gamemode");
+		$gamemodeProp->setAccessible(true);
+		$gamemodeProp->setValue($player, $gamemode);
 
 		return $player;
 	}

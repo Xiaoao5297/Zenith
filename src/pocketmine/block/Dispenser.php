@@ -125,7 +125,7 @@ class Dispenser extends Solid{
 				$dispenser = Tile::createTile(Tile::DISPENSER, $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4), $nbt);
 			}
 
-			if($player->isCreative() and $player->getServer()->limitedCreative){
+			if($player->isLegacyPre014Creative() or ($player->isCreative() and $player->getServer()->limitedCreative)){
 				return true;
 			}
 

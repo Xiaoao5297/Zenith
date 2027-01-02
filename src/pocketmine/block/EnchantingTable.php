@@ -95,6 +95,9 @@ class EnchantingTable extends Transparent{
 			if(ProtocolCompatibility::isProtocol011((int) $player->getProtocol())){
 				return $player->handleProtocol011EnchantingTableInteraction($this, $item);
 			}
+			if($player->isLegacyPre014Creative()){
+				return true;
+			}
 			$tile = $this->getLevel()->getTile($this);
 			$enchantTable = null;
 			if($tile instanceof EnchantTable)

@@ -123,7 +123,7 @@ class BurningFurnace extends Solid{
 				}
 			}
 
-			if($player->isCreative() and $player->getServer()->limitedCreative){
+			if($player->isLegacyPre014Creative() or ($player->isCreative() and $player->getServer()->limitedCreative)){
 				return true;
 			}
 
