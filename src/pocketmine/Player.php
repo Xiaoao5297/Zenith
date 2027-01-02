@@ -2680,6 +2680,14 @@ class Player extends Human implements CommandSender, InventoryHolder, ChunkLoade
 	}
 
 	/**
+	 * 0.11 ~ 0.13 客户端在创造模式无法打开功能方块界面（0.14 才支持）。
+	 * 服务端不再发送客户端不会显示的容器包，避免窗口状态不同步。
+	 */
+	public function isLegacyPre014Creative() : bool{
+		return $this->isCreative() and $this->isLegacyPre014Player();
+	}
+
+	/**
 	 * 0.11 客户端没有可靠的服务端附魔/铁砧窗口，改为「手持物品点击方块」的会话式交互。
 	 * 非 0.11 返回 false，由调用方回落到原版窗口逻辑。
 	 */

@@ -125,7 +125,7 @@ class Dropper extends Solid implements ElectricalAppliance{
 				$dropper = Tile::createTile(Tile::DROPPER, $this->getLevel()->getChunk((int) $this->x >> 4, (int) $this->z >> 4), $nbt);
 			}
 
-			if($player->isCreative() and $player->getServer()->limitedCreative){
+			if($player->isLegacyPre014Creative() or ($player->isCreative() and $player->getServer()->limitedCreative)){
 				return true;
 			}
 			$player->addWindow($dropper->getInventory());

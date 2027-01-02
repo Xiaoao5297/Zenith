@@ -709,6 +709,10 @@ nether:
   拦截/配方输入归一化；这些不属于本次 Player 玩法补丁范围。
 - 0.13 配方克隆函数已移植但当前无调用点：Zenith 由
   `ProtocolCompatibility::mapCraftingRecipeForProtocol()` 在 `Server.php` 统一处理配方映射。
+- 0.11–0.13 客户端在创造模式下不能打开箱子/工作台/熔炉等功能方块界面（Minecraft PE 0.14.0
+  才支持创造模式交互）。服务端对旧协议创造模式会直接忽略这类开窗请求，避免发送客户端不会
+  显示的容器包导致窗口状态残留；验证 0.11–0.13 功能方块交互必须使用生存模式（例如把
+  `config/server.properties` 的 `gamemode` 设为 `0` 或执行 `/gamemode 0`）。0.14+ 创造模式不变。
 
 ### 5.12 安装向导：生成器 / 种子 / 超平坦预设
 

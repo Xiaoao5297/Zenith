@@ -182,7 +182,7 @@ class TrappedChest extends RedstoneSource{
 				}
 			}
 
-			if($player->isCreative() and $player->getServer()->limitedCreative){
+			if($player->isLegacyPre014Creative() or ($player->isCreative() and $player->getServer()->limitedCreative)){
 				return true;
 			}
 			$player->addWindow($chest->getInventory());

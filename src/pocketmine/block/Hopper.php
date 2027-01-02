@@ -57,6 +57,9 @@ class Hopper extends Transparent{
 
 	public function onActivate(Item $item, Player $player = null){
 		if($player instanceof Player){
+			if($player->isLegacyPre014Creative()){
+				return true;
+			}
 			$t = $this->getLevel()->getTile($this);
 			if($t instanceof TileHopper){
 				if($t->hasLock() and !$t->checkLock($item->getCustomName())){
